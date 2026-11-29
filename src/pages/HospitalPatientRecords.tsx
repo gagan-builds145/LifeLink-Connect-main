@@ -1,6 +1,7 @@
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
-import { useMutation, useQuery } from "convex/react";
+import type { FunctionReturnType } from "convex/server";
+import { useConvex, useMutation, useQuery } from "convex/react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -45,8 +46,10 @@ import {
 import { useCallback, useRef, useState } from "react";
 import { toast } from "sonner";
 
-type HospitalRecordsResult = ReturnType<typeof api.medicalRecords.donorMedicalRecordsForHospital>;
-type DonorProfileResult = ReturnType<typeof api.medicalRecords.lookupDonorByLifeLinkId>;
+type HospitalRecordsResult = FunctionReturnType<
+  typeof api.medicalRecords.donorMedicalRecordsForHospital
+>;
+type DonorProfileResult = FunctionReturnType<typeof api.medicalRecords.lookupDonorByLifeLinkId>;
 
 type MedicalDocumentKind =
   | "discharge_summary"
@@ -139,8 +142,10 @@ export default function HospitalPatientRecords() {
     currentDonorId ? { lifeLinkId: currentDonorId } : "skip",
   );
 
+  // Queries invoked imperatively
+  const convexClient = useConvex();
+
   // Mutations
-  const lookupDonor = useMutation(api.medicalRecords.lookupDonorByLifeLinkId);
   const uploadRecord = useMutation(api.medicalRecords.uploadDonorMedicalRecord);
   const getUrl = useMutation(api.medicalRecords.getMedicalRecordUrl);
   const grantConsent = useMutation(api.medicalRecords.grantHospitalMedicalConsent);
@@ -159,7 +164,9 @@ export default function HospitalPatientRecords() {
     setSearchBusy(true);
     setSearchError(null);
     try {
-      const result = await lookupDonor({ lifeLinkId: id });
+      const result = await convexClient.query(api.medicalRecords.lookupDonorByLifeLinkId, {
+        lifeLinkId: id,
+      });
       setCurrentDonorId(result.lifeLinkId);
       setCurrentDonorProfile(result);
       toast.success("Donor found", {

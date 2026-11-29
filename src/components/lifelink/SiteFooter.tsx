@@ -1,33 +1,38 @@
-import { ArrowUpRight, MapPin, Phone, ShieldCheck } from "lucide-react";
+import { ArrowUpRight, Mail, Phone, ShieldCheck } from "lucide-react";
 import { Link } from "react-router";
 import { LifeLinkLogo } from "./Logo";
 
+const CONTACT_EMAIL = (import.meta.env.VITE_LIFELINK_CONTACT_EMAIL as string | undefined)?.trim();
+const CONTACT_PHONE = (import.meta.env.VITE_LIFELINK_CONTACT_PHONE as string | undefined)?.trim();
+
 const columns = [
   {
-    title: "Platform",
+    title: "Explore",
     links: [
-      { label: "Find blood", href: "/blood-search" },
+      { label: "Home", href: "/#home" },
+      { label: "How it works", href: "/#how-it-works" },
+      { label: "Our network", href: "/#network" },
+      { label: "Features", href: "/#features" },
+      { label: "About us", href: "/#about" },
+    ],
+  },
+  {
+    title: "Services",
+    links: [
+      { label: "Blood search", href: "/blood-search" },
       { label: "Donation camps", href: "/donation-camps" },
-      { label: "Become a donor", href: "/signup/donor" },
-      { label: "Request blood", href: "/signup/requestor" },
+      { label: "Secure medical records", href: "/#records" },
+      { label: "Ambulance coordination", href: "/#how-it-works" },
     ],
   },
   {
-    title: "Network",
+    title: "Join LifeLink",
     links: [
-      { label: "Blood bank dashboard", href: "/red-cross/dashboard" },
-      { label: "Hospital dashboard", href: "/hospital/dashboard" },
-      { label: "How matching works", href: "/#how-it-works" },
-      { label: "Our services", href: "/#services" },
-    ],
-  },
-  {
-    title: "Legal & safety",
-    links: [
-      { label: "Privacy policy", href: "/privacy" },
-      { label: "Terms of use", href: "/terms" },
-      { label: "Safety disclaimer", href: "/terms#safety" },
-      { label: "About LifeLink", href: "/#about" },
+      { label: "Donor", href: "/signup/donor" },
+      { label: "Hospital", href: "/signup/hospital" },
+      { label: "Blood bank / Red Cross", href: "/signup/red-cross" },
+      { label: "Guardian ambulance", href: "/signup/guardian" },
+      { label: "Sign in", href: "/login" },
     ],
   },
 ];
@@ -40,18 +45,45 @@ export function SiteFooter() {
           <div>
             <LifeLinkLogo onDark />
             <p className="mt-5 max-w-sm text-sm leading-6 text-white/60">
-              One shared, verified blood network connecting donors, requestors,
-              Blood banks, hospitals and verified ambulance Guardians.
+              One coordinated healthcare network connecting donors, hospitals, blood banks
+              and verified ambulance Guardians — with clinical decisions left where they
+              belong.
             </p>
-            <div className="mt-6 space-y-2.5 text-sm">
-              <p className="flex items-center gap-2.5 text-white/70">
-                <Phone className="size-4 text-primary" />
-                +91 20 2550 1000 <span className="text-white/35">(demo contact)</span>
-              </p>
-              <p className="flex items-center gap-2.5 text-white/70">
-                <MapPin className="size-4 text-primary" />
-                Bengaluru, Karnataka, India
-              </p>
+            {(CONTACT_EMAIL || CONTACT_PHONE) && (
+              <div className="mt-6 space-y-2.5 text-sm">
+                {CONTACT_EMAIL && (
+                  <a
+                    href={`mailto:${CONTACT_EMAIL}`}
+                    className="flex items-center gap-2.5 text-white/70 transition-colors hover:text-white"
+                  >
+                    <Mail className="size-4 text-primary" />
+                    {CONTACT_EMAIL}
+                  </a>
+                )}
+                {CONTACT_PHONE && (
+                  <a
+                    href={`tel:${CONTACT_PHONE.replace(/\s/g, "")}`}
+                    className="flex items-center gap-2.5 text-white/70 transition-colors hover:text-white"
+                  >
+                    <Phone className="size-4 text-primary" />
+                    {CONTACT_PHONE}
+                  </a>
+                )}
+              </div>
+            )}
+            <div className="mt-6 flex flex-wrap gap-2">
+              <Link
+                to="/signup"
+                className="inline-flex items-center gap-1.5 rounded-full bg-primary px-3.5 py-2 text-[11.5px] font-bold text-primary-foreground transition-colors hover:bg-primary/90"
+              >
+                Join LifeLink <ArrowUpRight className="size-3" />
+              </Link>
+              <Link
+                to="/login"
+                className="inline-flex items-center gap-1.5 rounded-full border border-white/15 px-3.5 py-2 text-[11.5px] font-semibold text-white/80 transition-colors hover:bg-white/10 hover:text-white"
+              >
+                Sign in
+              </Link>
             </div>
           </div>
 
@@ -80,16 +112,28 @@ export function SiteFooter() {
         </div>
 
         <div className="mt-12 flex flex-col gap-4 border-t border-white/10 pt-6 text-[12px] leading-5 text-white/45 lg:flex-row lg:items-start lg:justify-between">
-          <p className="max-w-3xl">
-            <strong className="text-white/70">Safety notice:</strong> LifeLink is
-            an advisory coordination platform, not a medical provider. Blood
-            compatibility, donor eligibility, screening and final issue are
-            confirmed only by qualified medical professionals. Demo Data is
-            clearly labelled and is never live verified inventory.
-          </p>
+          <div className="max-w-3xl space-y-2">
+            <p>
+              <strong className="text-white/70">Safety notice:</strong> LifeLink is a
+              coordination platform, not a medical provider. Blood compatibility, donor
+              eligibility, screening and final issue are confirmed only by qualified
+              medical professionals. Records are shared only with authorization, and demo
+              data is always labelled.
+            </p>
+            <p className="flex flex-wrap items-center gap-x-4 gap-y-1">
+              <Link to="/privacy" className="transition-colors hover:text-white">
+                Privacy Policy
+              </Link>
+              <Link to="/terms" className="transition-colors hover:text-white">
+                Terms and Conditions
+              </Link>
+              <Link to="/terms#safety" className="transition-colors hover:text-white">
+                Safety disclaimer
+              </Link>
+            </p>
+          </div>
           <p className="flex shrink-0 items-center gap-2">
-            <ShieldCheck className="size-4 text-primary" />
-            © {new Date().getFullYear()} LifeLink
+            <ShieldCheck className="size-4 text-primary" />© {new Date().getFullYear()} LifeLink
           </p>
         </div>
       </div>

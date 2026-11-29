@@ -8,11 +8,11 @@ import { Link } from "react-router";
 import { LifeLinkLogo } from "./Logo";
 
 const NAV = [
-  { label: "How it works", href: "/#how-it-works" },
-  { label: "Blood search", href: "/blood-search" },
-  { label: "Donation camps", href: "/donation-camps" },
-  { label: "About", href: "/#about" },
-  { label: "Contact", href: "/#contact" },
+  { label: "Home", href: "/#home" },
+  { label: "How It Works", href: "/#how-it-works" },
+  { label: "Our Network", href: "/#network" },
+  { label: "Features", href: "/#features" },
+  { label: "About Us", href: "/#about" },
 ];
 
 export function SiteHeader() {
@@ -73,11 +73,6 @@ export function SiteHeader() {
               <Button asChild size="sm" className="gap-1.5">
                 <Link to={dashboardPathForRole(role)}>
                   Dashboard
-                  {role === "community" && (
-                    <span className="text-[9.5px] uppercase tracking-[0.16em] opacity-70">
-                      donor &amp; requestor
-                    </span>
-                  )}
                   <ArrowUpRight className="size-3.5" />
                 </Link>
               </Button>
@@ -85,11 +80,11 @@ export function SiteHeader() {
           ) : (
             <>
               <Button asChild variant="ghost" size="sm" className="text-[13px]">
-                <Link to="/login">Log in</Link>
+                <Link to="/login">Sign In</Link>
               </Button>
               <Button asChild size="sm" className="gap-1.5 text-[13px]">
                 <Link to="/signup">
-                  Create account
+                  Get Started
                   <ArrowUpRight className="size-3.5" />
                 </Link>
               </Button>
@@ -130,10 +125,10 @@ export function SiteHeader() {
             ) : (
               <>
                 <Button asChild variant="outline" className="w-full">
-                  <Link to="/login" onClick={closeMenu}>Log in</Link>
+                  <Link to="/login" onClick={closeMenu}>Sign In</Link>
                 </Button>
                 <Button asChild className="w-full">
-                  <Link to="/signup" onClick={closeMenu}>Create account</Link>
+                  <Link to="/signup" onClick={closeMenu}>Get Started</Link>
                 </Button>
               </>
             )}

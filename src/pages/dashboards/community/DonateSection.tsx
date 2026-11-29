@@ -59,8 +59,9 @@ import {
   CheckCircle2,
   Clock3,
   Droplets,
+  FileHeart,
   HeartHandshake,
-
+  HeartPulse,
   History,
   Loader2,
   MapPin,
@@ -70,8 +71,7 @@ import {
   ShieldCheck,
   Sparkles,
   Users,
-
-
+} from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link } from "react-router";
 import { toast } from "sonner";
@@ -227,7 +227,7 @@ export function DonateSection({
             </ul>
           </section>
           <section className="rounded-2xl border border-dashed border-border bg-muted/20 p-5">
-                          <HeartPulse="size-5 text-primary" />
+            <HeartPulse className="size-5 text-primary" />
             <h3 className="mt-2 font-display text-base font-bold">Requesting blood still works</h3>
             <p className="mt-1 text-[11.5px] leading-5 text-muted-foreground">
               Your requestor profile is separate from donor access. Continue tracking requests
@@ -533,7 +533,7 @@ export function DonateSection({
                 className="mt-4 w-full gap-1.5 text-[11px]"
                 onClick={() => setTab("medical-records")}
               >
-                <FileMedical className="size-3.5" /> View medical records
+                <FileHeart className="size-3.5" /> View medical records
               </Button>
             </section>
           </div>
@@ -1160,7 +1160,7 @@ export function DonateSection({
               </p>
             </div>
                           <Button variant="outline" size="sm" className="w-full gap-1.5 text-[11px]" onClick={() => setTab("medical-records")}>
-              <FileMedical className="size-3.5" /> Medical records
+              <FileHeart className="size-3.5" /> Medical records
             </Button>
           </section>
         </div>

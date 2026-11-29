@@ -68,7 +68,9 @@ interface DonorMedicalRecordsSectionProps {
 }
 
 export function DonorMedicalRecordsSection({ lifeLinkId }: DonorMedicalRecordsSectionProps) {
-  const records = useQuery(api.medicalRecords.myMedicalRecords, { skip: !lifeLinkId }) || ({ records: [], total: 0, lifeLinkId } as const);
+  const records =
+    useQuery(api.medicalRecords.myMedicalRecords, lifeLinkId ? {} : "skip") ||
+    ({ records: [], total: 0, lifeLinkId } as const);
   const getUrl = useMutation(api.medicalRecords.getMedicalRecordUrl);
 
 

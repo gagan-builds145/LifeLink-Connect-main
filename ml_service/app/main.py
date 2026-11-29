@@ -51,6 +51,7 @@ from .features import MIN_TRAINING_DAYS, DemandPoint, DemandRecord, normalize_po
 from .schemas import (
     AnomalyDetectRequest,
     AnomalyTrainRequest,
+    AnnBatchPredictRequest,
     AnnPredictRequest,
     AutoencoderDetectRequest,
     DemandBatchPredictRequest,
@@ -355,6 +356,39 @@ def _latest_deep(prefix: str, model_file: str | None = None) -> dict[str, Any] |
     return None
 
 
+def _sum_if_complete(source: dict[str, Any], keys: Sequence[str]) -> int | None:
+    parts = [source.get(key) for key in keys]
+    numbers = [float(part) for part in parts if isinstance(part, (int, float))]
+    if numbers and len(numbers) == len(parts):
+        return int(sum(numbers))
+    return None
+
+
+def _deep_sample_size(metadata: dict[str, Any]) -> int | None:
+    """Report the dataset size the artifact was actually trained on."""
+    for key in ("sample_size", "training_rows"):
+        value = metadata.get(key)
+        if isinstance(value, (int, float)) and value > 0:
+            return int(value)
+    dataset = metadata.get("dataset")
+    if isinstance(dataset, dict):
+        total = _sum_if_complete(dataset, ("train", "validation", "test"))
+        if total is not None:
+            return total
+        total = _sum_if_complete(
+            dataset, ("train_sequences", "validation_sequences", "test_sequences")
+        )
+        if total is not None:
+            return total
+        total = _sum_if_complete(dataset, ("normal_observations", "anomalies"))
+        if total is not None:
+            return total
+    metrics = metadata.get("metrics")
+    if isinstance(metrics, dict):
+        return _sum_if_complete(metrics, ("train_size", "validation_size", "test_size"))
+    return None
+
+
 def _deep_summary(prefix: str, model_name: str) -> dict[str, Any]:
     metadata = _latest_deep(prefix) or {}
     return {
@@ -365,6 +399,7 @@ def _deep_summary(prefix: str, model_name: str) -> dict[str, Any]:
         "synthetic": metadata.get("synthetic"),
         "dataset_label": metadata.get("dataset_label"),
         "metrics": metadata.get("metrics"),
+        "sample_size": _deep_sample_size(metadata),
         "artifact_present": bool(metadata.get("_artifact_present")),
         "error": None
         if metadata
@@ -447,8 +482,21 @@ AI_MODEL_NAMES = {
 }
 
 
+# Declared purpose per model. Shown to administrators so no model is mistaken
+# for a clinical decision-maker.
+MODEL_PURPOSE = {
+    "xgboost_demand": "Blood-demand forecasting (advisory): predicts issue/dispatch demand per group and component.",
+    "lstm_demand": "One-step-ahead demand forecasting (advisory) from a 30-day sequence.",
+    "random_forest_donor": "Donor response likelihood for consented, already-eligible donors. Ordering only.",
+    "ann_donor": "Donor response likelihood; preferred over Random Forest only when every candidate is scored.",
+    "isolation_forest": "Demand/inventory anomaly scan. Raises alerts only; never changes stock.",
+    "autoencoder_inventory": "Reconstruction-error anomaly detection. Raises alerts only; never changes stock.",
+    "cnn_research": "Research-only image model; intentionally untrained.",
+}
+
+
 def _ai_model_catalog() -> dict[str, dict[str, Any]]:
-    return {
+    catalog = {
         "xgboost_demand": {
             **_model_summary(demand_model, "demand_forecast"),
             "name": "xgboost_demand",
@@ -478,10 +526,17 @@ def _ai_model_catalog() -> dict[str, dict[str, Any]]:
             "synthetic": None,
             "dataset_label": None,
             "metrics": None,
+            "sample_size": None,
             "artifact_present": False,
             "error": "No validated image dataset or image-based task; intentionally not trained.",
         },
     }
+    for name, item in catalog.items():
+        item["purpose"] = MODEL_PURPOSE.get(name)
+        item["dataset_size"] = item.get("sample_size")
+        if item.get("artifact_present") is None:
+            item["artifact_present"] = bool(item.get("ready"))
+    return catalog
 
 
 def _labeled_observations(request: AnomalyTrainRequest) -> list[LabeledObservation]:
@@ -817,6 +872,74 @@ async def predict_ann(request: AnnPredictRequest) -> dict:
                 "Neural-network response likelihood for a consented donor. Not a "
                 "medical eligibility or compatibility decision."
             ),
+        }
+
+    return await run_in_threadpool(run)
+
+
+@app.post("/ai/ann/predict/batch", dependencies=[Depends(require_token)])
+async def predict_ann_batch(request: AnnBatchPredictRequest) -> dict:
+    """Score up to 50 consented donors in one call for invitation ranking.
+
+    Non-consented rows are refused individually instead of scored, and the
+    whole call fails with 503 when the ANN artifact is absent.
+    """
+    model, scaler, metadata = _load_deep("ann-donor", "ANN donor-response model")
+    consented = [donor for donor in request.donors if donor.consented]
+    refused = [donor for donor in request.donors if not donor.consented]
+    raw = np.asarray(
+        [
+            [
+                donor.distance_km,
+                donor.days_since_donation,
+                donor.previous_donations,
+                donor.prior_response_rate,
+            ]
+            for donor in consented
+        ],
+        dtype=float,
+    ).reshape(len(consented), 4)
+
+    def run() -> dict[str, Any]:
+        probabilities = (
+            model.predict(scaler.transform(raw), verbose=0).ravel()
+            if len(consented) > 0
+            else np.asarray([], dtype=float)
+        )
+        results = [
+            {
+                "donor_id": donor.donor_id,
+                "status": "ok",
+                "response_probability": round(min(1.0, max(0.0, float(value))), 4),
+                "model": "ann_donor_response",
+                "model_version": metadata.get("version"),
+                "synthetic_training_data": bool(metadata.get("synthetic")),
+                "explanation": (
+                    "Neural-network response likelihood for a consented donor. "
+                    "Not a medical eligibility or compatibility decision."
+                ),
+            }
+            for donor, value in zip(consented, probabilities)
+        ]
+        results.extend(
+            {
+                "donor_id": donor.donor_id,
+                "status": "forbidden",
+                "response_probability": None,
+                "model": "ann_donor_response",
+                "explanation": (
+                    "Donor scoring is only allowed for donors who explicitly consented."
+                ),
+            }
+            for donor in refused
+        )
+        return {
+            **_deep_base(metadata),
+            "model": "ann_donor_response",
+            "threshold": 0.5,
+            "results": results,
+            "scored": len(consented),
+            "refused": len(refused),
         }
 
     return await run_in_threadpool(run)

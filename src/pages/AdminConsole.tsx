@@ -131,8 +131,25 @@ type AiCatalogModel = {
   synthetic?: boolean | null;
   artifact_present?: boolean | null;
   error?: string | null;
+  trained_at?: string | null;
   metrics?: Record<string, number> | null;
+  purpose?: string | null;
+  family?: string | null;
+  dataset_label?: string | null;
+  dataset_size?: number | null;
+  sample_size?: number | null;
 };
+
+/** Compact stored-metric line: only values the service actually reported. */
+function modelMetricSummary(metrics?: Record<string, number> | null) {
+  if (!metrics) return null;
+  const keys = ["roc_auc", "f1", "precision", "recall", "mae", "rmse", "mape", "false_positive_rate"];
+  const parts = keys
+    .filter((key) => typeof metrics[key] === "number")
+    .slice(0, 3)
+    .map((key) => `${key.replace(/_/g, " ").toUpperCase()} ${metrics[key].toFixed(3)}`);
+  return parts.length > 0 ? parts.join(" · ") : null;
+}
 
 export default function AdminConsole() {
   const { user } = useAuth();
@@ -171,6 +188,7 @@ export default function AdminConsole() {
   const trainDemandModel = useAction(api.ml.trainDemandModel);
   const checkMlService = useAction(api.ml.mlServiceStatus);
   const loadAiCatalog = useAction(api.ml.aiModelCatalog);
+  const mlTelemetry = useQuery(api.ml.mlInferenceSummary, { days: 7 });
   const reviewApplication = useMutation(api.guardian.reviewApplication);
   const reviewDocument = useMutation(api.documents.reviewDocument);
   const [reviewReasons, setReviewReasons] = useState<Record<string, string>>({});
@@ -1189,6 +1207,52 @@ export default function AdminConsole() {
                 </div>
                 <div className="mt-3 rounded-lg border border-border bg-background p-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-[8px] font-bold uppercase tracking-[0.1em] text-muted-foreground">
+                      Inference telemetry · last {mlTelemetry?.windowDays ?? 7} days
+                    </p>
+                    <p className="text-[8px] text-muted-foreground">Recorded by the Convex backend</p>
+                  </div>
+                  {mlTelemetry && mlTelemetry.models.length > 0 ? (
+                    <div className="mt-1.5 overflow-x-auto">
+                      <table className="w-full min-w-[520px] border-collapse text-left text-[9px]">
+                        <thead className="text-[8px] uppercase tracking-[0.08em] text-muted-foreground">
+                          <tr>
+                            <th className="py-1 pr-2 font-bold">Model</th>
+                            <th className="py-1 pr-2 font-bold">p50</th>
+                            <th className="py-1 pr-2 font-bold">p95</th>
+                            <th className="py-1 pr-2 font-bold">Calls</th>
+                            <th className="py-1 pr-2 font-bold">Failures</th>
+                            <th className="py-1 pr-2 font-bold">Fallbacks</th>
+                            <th className="py-1 font-bold">Last success</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {mlTelemetry.models.map((row) => (
+                            <tr key={row.modelKind} className="border-t border-border/60">
+                              <td className="py-1 pr-2 font-semibold">{row.modelKind.replace(/_/g, " ")}</td>
+                              <td className="py-1 pr-2">{row.p50LatencyMs != null ? `${row.p50LatencyMs} ms` : "—"}</td>
+                              <td className="py-1 pr-2">{row.p95LatencyMs != null ? `${row.p95LatencyMs} ms` : "—"}</td>
+                              <td className="py-1 pr-2">{row.okCount + row.errorCount}</td>
+                              <td className={cn("py-1 pr-2", row.errorCount > 0 ? "font-semibold text-destructive" : "")}>
+                                {row.errorCount}
+                              </td>
+                              <td className="py-1 pr-2">{row.fallbackCount}</td>
+                              <td className="py-1">
+                                {row.lastSuccessAt ? new Date(row.lastSuccessAt).toLocaleString() : "Never recorded"}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  ) : (
+                    <p className="mt-2 text-[10px] text-muted-foreground">
+                      No backend-to-service inference has been recorded yet. Latency, failure and fallback counts stay empty rather than being estimated.
+                    </p>
+                  )}
+                </div>
+                <div className="mt-3 rounded-lg border border-border bg-background p-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="text-[8px] font-bold uppercase tracking-[0.1em] text-muted-foreground">FastAPI model health</p>
                     <Button
                       size="sm"
@@ -1215,9 +1279,34 @@ export default function AdminConsole() {
                         {aiCatalog.models.map((model) => (
                           <div key={model.name} className="rounded-md border border-border px-2 py-1.5">
                             <p className="text-[9.5px] font-bold">{model.name.replace(/_/g, " ")}</p>
+                            {model.purpose ? (
+                              <p className="text-[8px] leading-3 text-muted-foreground">{model.purpose}</p>
+                            ) : null}
                             <p className={cn("text-[8.5px]", model.ready ? "text-primary" : "text-muted-foreground")}>
                               {model.ready ? `Ready · ${model.version ?? "version unknown"}` : model.status ?? "Not trained"}
                             </p>
+                            <p className="text-[8px] text-muted-foreground">
+                              {typeof model.dataset_size === "number" && model.dataset_size > 0
+                                ? `Dataset ${model.dataset_size.toLocaleString()} rows`
+                                : "Dataset size not recorded"}
+                              {" · "}
+                              {model.artifact_present || model.ready
+                                ? "Artifact present"
+                                : "Artifact missing or unloadable"}
+                            </p>
+                            {model.dataset_label ? (
+                              <p className="text-[8px] text-muted-foreground">{model.dataset_label}</p>
+                            ) : null}
+                            {modelMetricSummary(model.metrics) ? (
+                              <p className="text-[8px] text-muted-foreground">
+                                {modelMetricSummary(model.metrics)}
+                              </p>
+                            ) : null}
+                            {model.trained_at ? (
+                              <p className="text-[8px] text-muted-foreground">
+                                Trained {new Date(model.trained_at).toLocaleDateString()}
+                              </p>
+                            ) : null}
                             {model.synthetic ? (
                               <p className="text-[8px] text-amber-700 dark:text-amber-400">Synthetic-trained metrics only</p>
                             ) : null}

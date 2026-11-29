@@ -1,27 +1,37 @@
 # ML model operations
 
-## Current model status (2026-11-24)
+## Current model status (2026-11-29)
 
 | Model | Status | Evidence |
 | --- | --- | --- |
-| XGBoost demand | Trained (synthetic data) | `artifacts/demand_model.json`, MAE 0.2998 / RMSE 0.4500 |
-| Random Forest donor response | Trained (synthetic data) | `artifacts/donor_response.joblib`, F1 0.8203 / ROC-AUC 0.6066 |
-| Isolation Forest anomaly | Trained (synthetic data) | `artifacts/inventory_anomaly.joblib`, recall 1.0 / F1 0.5 |
-| ANN donor response | **NOT TRAINED** | TensorFlow unavailable; no artifact |
-| LSTM demand | **NOT TRAINED** | TensorFlow unavailable; no artifact |
-| Autoencoder inventory | **NOT TRAINED** | TensorFlow unavailable; no artifact |
+| XGBoost demand | Trained on synthetic data | `artifacts/demand_model.json`, MAE 0.2998 / RMSE 0.4500 |
+| LSTM demand | Trained on synthetic data | `artifacts/deep/lstm-demand-20261129-044045.keras`, MAE 0.3704 vs 0.7355 baseline (RMSE 0.5374) |
+| Random Forest donor response | Trained on synthetic data | `artifacts/donor_response.joblib`, F1 0.8203 / ROC-AUC 0.6066 |
+| ANN donor response | Trained on synthetic data | `artifacts/deep/ann-donor-20261129-044041.keras`, ROC-AUC 0.7030 / F1 0.7251 |
+| Isolation Forest anomaly | Trained on synthetic data | `artifacts/inventory_anomaly.joblib`, recall 1.0 / F1 0.5 |
+| Autoencoder inventory | Trained on synthetic data | `artifacts/deep/autoencoder-inventory-20261129-044224.keras`, F1 0.7143 / FPR 0.0851 |
 
-`python3 scripts/train_all_deep.py` exits 2 with the exact TensorFlow blocker.
-`verify_deep_artifacts.py` reports all three deep artifacts missing. The deep
-endpoints return 503 and the Admin Console shows the missing-training state; no
-metric is invented. The training pipeline preserves per-series chronological
-splits and records provenance if executed on a TensorFlow-capable host.
+All six artifacts were verified by `scripts/verify_deep_artifacts.py` (deep
+models) and the 66-test suite on Python 3.12.3 with TensorFlow 2.17.1 CPU and
+scikit-learn 1.6.1. `artifacts/deep/deep-artifacts-manifest.json` stores the
+SHA-256 checksums, runtime versions and a one-row inference per deep model.
+`artifacts/inference-benchmark.json` stores measured latency, memory, artifact
+size and failure rate. Deep metrics come from deterministic synthetic data and
+are not evidence of hospital performance.
+
+Trained models are **not** the same as deployed: Convex reaches this service
+only when `ML_SERVICE_URL` and `ML_SERVICE_TOKEN` are configured on the
+deployment, and a stored artifact never bypasses the deterministic eligibility
+checks.
 
 ## Serving model
 
 - XGBoost demand model: `ml_service/artifacts/demand_model.json`
+- LSTM demand model: `ml_service/artifacts/deep/lstm-demand-*.keras` + scaler
 - Random Forest donor ranker: `ml_service/artifacts/donor_response.joblib`
+- ANN donor ranker: `ml_service/artifacts/deep/ann-donor-*.keras` + scaler
 - Isolation Forest anomaly model: `ml_service/artifacts/inventory_anomaly.joblib`
+- Autoencoder anomaly model: `ml_service/artifacts/deep/autoencoder-inventory-*.keras` + scaler
 - Metadata and versions: matching `*_metadata.json`, `versions/`, and
   `training-summary.json`.
 

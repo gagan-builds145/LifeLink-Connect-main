@@ -1,0 +1,115 @@
+{
+  "measured_at": "2026-11-29T04:43:16.857981+00:00",
+  "environment": {
+    "python": "3.12.3",
+    "platform": "Linux-4.19.0-gvisor-x86_64-with-glibc2.39",
+    "numpy": "1.26.4",
+    "cpu_count": 2
+  },
+  "warning": "Latency and memory were measured on this machine only. They are not production capacity guarantees.",
+  "models": [
+    {
+      "model": "xgboost_demand",
+      "artifact_bytes": {
+        "demand_model.json": 558763,
+        "demand_metadata.json": 9483
+      },
+      "iterations": 50,
+      "first_call_ms": 29.846,
+      "p50_ms": 25.945,
+      "p95_ms": 53.907,
+      "max_ms": 83.652,
+      "failures": 0,
+      "failure_rate": 0.0,
+      "rss_mb_before": 237.8,
+      "rss_mb_after": 237.8
+    },
+    {
+      "model": "random_forest_donor",
+      "artifact_bytes": {
+        "donor_response.joblib": 1674249,
+        "donor_metadata.json": 1479
+      },
+      "iterations": 50,
+      "first_call_ms": 91.246,
+      "p50_ms": 99.854,
+      "p95_ms": 137.212,
+      "max_ms": 157.457,
+      "failures": 0,
+      "failure_rate": 0.0,
+      "rss_mb_before": 237.8,
+      "rss_mb_after": 238.6
+    },
+    {
+      "model": "isolation_forest_inventory",
+      "artifact_bytes": {
+        "inventory_anomaly.joblib": 3974120,
+        "anomaly_metadata.json": 948
+      },
+      "iterations": 50,
+      "first_call_ms": 40.58,
+      "p50_ms": 48.209,
+      "p95_ms": 66.909,
+      "max_ms": 68.663,
+      "failures": 0,
+      "failure_rate": 0.0,
+      "rss_mb_before": 242.1,
+      "rss_mb_after": 242.1
+    },
+    {
+      "model": "ann_donor_response",
+      "artifact_bytes": {
+        "ann-donor-20261129-044041.metadata.json": 4199,
+        "ann-donor-20261129-044041.keras": 33702,
+        "ann-donor-20261129-044041.scaler.joblib": 711
+      },
+      "iterations": 50,
+      "first_call_ms": 73.018,
+      "p50_ms": 41.16,
+      "p95_ms": 55.307,
+      "max_ms": 61.453,
+      "failures": 0,
+      "failure_rate": 0.0,
+      "rss_mb_before": 875.0,
+      "rss_mb_after": 881.3,
+      "version": "ann-donor-20261129-044041"
+    },
+    {
+      "model": "lstm_demand",
+      "artifact_bytes": {
+        "lstm-demand-20261129-044045.metadata.json": 10962,
+        "lstm-demand-20261129-044045.keras": 85235,
+        "lstm-demand-20261129-044045.scaler.joblib": 623
+      },
+      "iterations": 50,
+      "first_call_ms": 149.082,
+      "p50_ms": 44.434,
+      "p95_ms": 61.146,
+      "max_ms": 68.258,
+      "failures": 0,
+      "failure_rate": 0.0,
+      "rss_mb_before": 882.1,
+      "rss_mb_after": 886.7,
+      "version": "lstm-demand-20261129-044045"
+    },
+    {
+      "model": "autoencoder_inventory",
+      "artifact_bytes": {
+        "autoencoder-inventory-20261129-044224.metadata.json": 10020,
+        "autoencoder-inventory-20261129-044224.keras": 27997,
+        "autoencoder-inventory-20261129-044224.scaler.joblib": 767
+      },
+      "iterations": 50,
+      "first_call_ms": 112.131,
+      "p50_ms": 49.595,
+      "p95_ms": 68.768,
+      "max_ms": 78.43,
+      "failures": 0,
+      "failure_rate": 0.0,
+      "rss_mb_before": 887.2,
+      "rss_mb_after": 890.6,
+      "version": "autoencoder-inventory-20261129-044224"
+    }
+  ],
+  "total_seconds": 19.325
+}

@@ -99,6 +99,14 @@ class AnnPredictRequest(BaseModel):
     consented: bool
 
 
+class AnnBatchItem(AnnPredictRequest):
+    donor_id: str = Field(min_length=1, max_length=128)
+
+
+class AnnBatchPredictRequest(BaseModel):
+    donors: list[AnnBatchItem] = Field(min_length=1, max_length=50)
+
+
 class LstmPredictRequest(BaseModel):
     units: list[float] = Field(min_length=28, max_length=28)
 

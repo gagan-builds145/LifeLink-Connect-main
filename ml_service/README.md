@@ -21,12 +21,16 @@ can be issued.
 
 ## Verified environment
 
-The checked-in classical artifacts and the **64-test suite** pass on Python
-3.10.12 in this workspace (the earlier 22-test run also passed on 3.13.15). The
-Dockerfile targets 3.13; the image was not built here because Docker is
-unavailable. `requirements.txt` selects the NumPy/SciPy wheels appropriate to
-each interpreter. Deep models are **not trained in this workspace** because
-TensorFlow is absent; see [Deep training](#deep-training-colab) below.
+All six models are trained and their artifacts verified on **Python 3.12.3**
+with **TensorFlow 2.17.1 (CPU)**, Keras 3.5.0, XGBoost 2.1.4 and
+scikit-learn 1.6.1; the **66-test suite** passes. `requirements.txt` pins
+scikit-learn to the version the joblib artifacts were fitted with and selects
+the NumPy/SciPy wheels appropriate to each interpreter. The Dockerfile targets
+3.13; the image was not built here because Docker is unavailable.
+
+Deep training on CPU took about 3 minutes for all three networks. The Colab
+notebook remains the way to retrain on a GPU; it is no longer required to
+produce artifacts.
 
 ## Install and run (Windows PowerShell)
 
@@ -96,17 +100,55 @@ Authenticated aliases for application integration:
 | GET | `/ai/models/{name}/metrics` | Stored evaluation metrics |
 | GET | `/ai/health` | AI service and model health |
 | POST | `/ai/ann/predict` | ANN consented donor-response probability |
+| POST | `/ai/ann/predict/batch` | Up to 50 donors; non-consented rows are refused individually |
 | POST | `/ai/lstm/predict` | LSTM next-day demand forecast from 28 units |
 | POST | `/ai/autoencoder/detect` | Autoencoder reconstruction-error review prompt |
 
 Deep models report `not_trained` until a TensorFlow environment produces and
-registers `.keras` artifacts. The three deep endpoints return **503** when the
-artifact or TensorFlow runtime is absent; they never fall back to another model.
-ANN scoring also rejects `consented: false` with 403. No metrics are fabricated.
+registers `.keras` artifacts, and they return **503** when the artifact or the
+TensorFlow runtime is absent; they never fall back to another model. ANN scoring
+rejects a non-consented single request with 403 and refuses non-consented rows
+inside a batch. No metrics are fabricated.
 
-## Deep training (Colab)
+The Convex donor escalation calls `/v1/predict/donor/batch` (Random Forest) and
+then `/ai/ann/predict/batch`. ANN ordering replaces the Random Forest ordering
+only when every candidate received an ANN score; a partial batch, a 503 or a
+timeout keeps the Random Forest ranking, and a complete failure keeps distance
+ordering. Invitations are only written for donors who already passed the
+deterministic eligibility and consent checks.
 
-The reproducible workflow is
+## Deep training
+
+### Local CPU run (actual result in this workspace)
+
+```bash
+python -m venv .venv && . .venv/bin/activate
+pip install -r requirements.txt tensorflow-cpu==2.17.1 keras==3.5.0
+python scripts/train_all_deep.py        # ANN, LSTM, Autoencoder
+python scripts/verify_deep_artifacts.py # loads each model, runs inference, writes checksums
+python scripts/evaluate_all.py          # prints stored metrics only
+python scripts/benchmark_inference.py   # latency, memory, artifact size, failure rate
+```
+
+Measured on deterministic synthetic data (Python 3.12.3, CPU, no GPU):
+
+| Model | Version | Holdout result |
+| --- | --- | --- |
+| ANN donor | `ann-donor-20261129-044041` | ROC-AUC 0.7030, precision 0.8922, recall 0.6107, F1 0.7251, Brier 0.2239 |
+| LSTM demand | `lstm-demand-20261129-044045` | MAE 0.3704, RMSE 0.5374, MAPE 7.76%, 7-day-mean baseline MAE 0.7355 (49.64% better) |
+| Autoencoder inventory | `autoencoder-inventory-20261129-044224` | precision 0.5556, recall 1.0, F1 0.7143, false-positive rate 0.0851 |
+
+On this synthetic set XGBoost is slightly more accurate than the LSTM (MAE
+0.2998 vs 0.3704). Neither is deployed as "the more accurate model"; the LSTM is
+available for sequence forecasting and the comparison is reported as measured.
+
+The LSTM first trained with MAE 53.3 because the script inverse-transformed an
+already-units prediction through the input scaler. That bug is fixed and a
+regression test now asserts the stored LSTM beats its naive baseline.
+
+### Colab / GPU
+
+The reproducible GPU workflow is
 [`notebooks/LifeLink_Deep_Training_Colab.ipynb`](notebooks/LifeLink_Deep_Training_Colab.ipynb).
 It installs the pinned dependencies, reports the actual CPU/GPU device, runs the
 existing `scripts/train_all_deep.py`, reports stored metrics, then loads each
@@ -119,10 +161,11 @@ field or inference check is missing. Extract the package into
 `ml_service/artifacts/deep/`, then run the verifier and pytest again; do not
 integrate a package that fails.
 
-Current status: **ANN, LSTM and Autoencoder are NOT TRAINED here.**
-`train_all_deep.py` and `evaluate_all.py` exit 2 because TensorFlow is not
-installed. No `.keras` placeholder or invented metric exists. The classical
-XGBoost, Random Forest and Isolation Forest artifacts are unchanged.
+Current status: **ANN, LSTM and Autoencoder are trained and verified here**;
+`artifacts/deep/deep-artifacts-manifest.json` records the SHA-256 checksums,
+runtime versions and a one-row inference for each. These are synthetic-data
+metrics and are not evidence of hospital performance. Retraining on real
+hospital data requires an authorized dataset.
 
 ## Endpoints
 
@@ -149,8 +192,10 @@ OpenAPI docs are served at `/docs` while the service is running.
 - `artifacts/donor_response.joblib` and metadata.
 - `artifacts/inventory_anomaly.joblib` and metadata.
 - `artifacts/training-summary.json` — actual run summary.
-- `artifacts/deep/` — optional TensorFlow artifacts, history, scaler, metadata,
-  manifest and checksums. **Empty of models in this workspace.**
+- `artifacts/deep/` — TensorFlow artifacts, history, scaler, metadata, manifest
+  and checksums for ANN, LSTM and Autoencoder (trained 2026-11-29).
+- `artifacts/inference-benchmark.json` — measured latency, memory, artifact size
+  and failure rate for all six models on this machine.
 - `data/*.csv` — deterministic, explicitly synthetic sample datasets.
 
 The bundled metrics were measured on synthetic data. They are **not evidence of
@@ -163,7 +208,7 @@ $env:PYTHONPATH="ml_service;drone_bridge"
 python -m pytest ml_service/tests drone_bridge/tests -q
 ```
 
-The **64-test suite** covers artifact loading, real holdout metrics shape,
+The **66-test suite** covers artifact loading, real holdout metrics shape,
 prediction horizons, insufficient-history refusal, consent rejection, batch
 donor scoring with explainability, anomaly detection, authenticated
 health/readiness, service-token enforcement, deep endpoints failing closed,

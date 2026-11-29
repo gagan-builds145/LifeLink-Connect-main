@@ -54,6 +54,7 @@ type PreparedDonorEscalation = {
 
 type FallbackModel =
   | "python_random_forest"
+  | "python_ann"
   | "distance_only_fallback"
   | "ml_not_configured";
 
@@ -79,6 +80,7 @@ const candidateValidator = v.object({
 const scoreValidator = v.object({
   donorProfileId: v.id("donorProfiles"),
   responseProbability: v.number(),
+  responseModel: v.optional(v.string()),
   modelVersion: v.union(v.string(), v.null()),
   synthetic: v.boolean(),
   explanation: v.string(),
@@ -86,6 +88,7 @@ const scoreValidator = v.object({
 
 const fallbackModelValidator = v.union(
   v.literal("python_random_forest"),
+  v.literal("python_ann"),
   v.literal("distance_only_fallback"),
   v.literal("ml_not_configured"),
 );
@@ -407,7 +410,7 @@ export const commitDonorEscalation = internalMutation({
         units: args.prepared.shortfall,
         distanceKm: entry.distanceKm,
         responseProbability: ml?.responseProbability ?? undefined,
-        responseModel: ml ? "random_forest_donor_response" : args.model,
+        responseModel: ml?.responseModel ?? (ml ? "random_forest_donor_response" : args.model),
         responseModelVersion: ml?.modelVersion ?? undefined,
         responseModelSynthetic: ml?.synthetic ?? false,
         responseExplanation:
@@ -475,6 +478,7 @@ export const escalateForRequest = internalAction({
     const scores: Array<{
       donorProfileId: Id<"donorProfiles">;
       responseProbability: number;
+      responseModel?: string;
       modelVersion: string | null;
       synthetic: boolean;
       explanation: string;
@@ -484,6 +488,7 @@ export const escalateForRequest = internalAction({
       "ML_SERVICE_URL is not configured; invitations were ranked by distance only.";
 
     if (mlServiceConfigured() && prepared.candidates.length > 0) {
+      const rfStartedAt = Date.now();
       try {
         const response = await mlFetch(
           "/v1/predict/donor/batch",
@@ -550,8 +555,100 @@ export const escalateForRequest = internalAction({
           error instanceof Error ? error.message : "network error"
         }); distance-only ordering was used.`;
       }
+      await ctx.runMutation(internal.ml.recordMlInference, {
+        modelKind: "random_forest_donor",
+        modelVersion: scores[0]?.modelVersion ?? "unknown",
+        ok: model === "python_random_forest",
+        latencyMs: Date.now() - rfStartedAt,
+        fallback: model !== "python_random_forest",
+        synthetic: scores.some((score) => score.synthetic),
+      });
     } else if (!mlServiceConfigured()) {
       fallbackReason = "ML_SERVICE_URL is not configured; invitations were ranked by distance only.";
+    }
+
+    // The ANN is preferred when its artifact is available and it scored every
+    // candidate. A partial ANN batch keeps the Random Forest ranking instead of
+    // mixing two differently calibrated probabilities in one ordering.
+    if (model === "python_random_forest" && prepared.candidates.length > 0) {
+      const annStartedAt = Date.now();
+      let annModelVersion = "unknown";
+      let annSucceeded = false;
+      let annSynthetic = false;
+      try {
+        const annResponse = await mlFetch(
+          "/ai/ann/predict/batch",
+          {
+            method: "POST",
+            body: JSON.stringify({
+              donors: prepared.candidates.map((candidate) => ({
+                donor_id: String(candidate.donorProfileId),
+                distance_km: candidate.distanceKm,
+                days_since_donation: candidate.daysSinceDonation,
+                previous_donations: candidate.previousDonations,
+                prior_response_rate: candidate.priorResponseRate,
+                consented: true,
+              })),
+            }),
+          },
+          { timeoutMs: 12_000, attempts: 1 },
+        );
+        if (annResponse.ok) {
+          const annPayload = (await annResponse.json()) as {
+            model_ready?: boolean;
+            results?: Array<{
+              donor_id?: string;
+              status?: string;
+              response_probability?: number | null;
+              model_version?: string | null;
+              synthetic_training_data?: boolean;
+              explanation?: string;
+            }>;
+          };
+          const annById = new Map(
+            (annPayload.results ?? [])
+              .filter((row) => row.donor_id)
+              .map((row) => [row.donor_id!, row]),
+          );
+          const annScores: typeof scores = [];
+          for (const candidate of prepared.candidates) {
+            const row = annById.get(String(candidate.donorProfileId));
+            if (row?.status !== "ok" || typeof row.response_probability !== "number") {
+              continue;
+            }
+            annScores.push({
+              donorProfileId: candidate.donorProfileId,
+              responseProbability: Math.min(1, Math.max(0, row.response_probability)),
+              responseModel: "ann_donor_response",
+              modelVersion: row.model_version ?? null,
+              synthetic: row.synthetic_training_data === true,
+              explanation:
+                row.explanation ??
+                "ANN response likelihood for a consented donor; not a medical eligibility decision.",
+            });
+          }
+          annModelVersion = annPayload.results?.[0]?.model_version ?? "unknown";
+          annSynthetic = annScores.some((score) => score.synthetic);
+          if (annScores.length === prepared.candidates.length) {
+            scores.length = 0;
+            scores.push(...annScores);
+            model = "python_ann";
+            fallbackReason = undefined;
+            annSucceeded = true;
+          }
+        }
+      } catch {
+        // Keep the Random Forest ranking; the ANN is an optional improvement and
+        // its failure must never block donor invitations.
+      }
+      await ctx.runMutation(internal.ml.recordMlInference, {
+        modelKind: "ann_donor",
+        modelVersion: annModelVersion,
+        ok: annSucceeded,
+        latencyMs: Date.now() - annStartedAt,
+        fallback: !annSucceeded,
+        synthetic: annSynthetic,
+      });
     }
 
     return await ctx.runMutation(
@@ -562,7 +659,7 @@ export const escalateForRequest = internalAction({
         note: args.note,
         prepared,
         scores,
-        model: scores.length > 0 ? "python_random_forest" : model,
+        model,
         fallbackReason,
       },
     );

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 from fastapi.testclient import TestClient
@@ -53,6 +54,57 @@ def test_deep_payload_shapes_are_validated():
     assert client.post("/ai/lstm/predict", json={"units": [-1.0] * 28}).status_code == 422
     assert client.post("/ai/autoencoder/detect", json={"units": [1.0] * 28}).status_code == 422
     assert client.post("/ai/autoencoder/detect", json={"units": [-1.0] * 30}).status_code == 422
+
+
+def test_ann_batch_scores_consented_and_refuses_the_rest():
+    response = client.post(
+        "/ai/ann/predict/batch",
+        json={
+            "donors": [
+                {
+                    "donor_id": "consented-donor",
+                    "distance_km": 7.5,
+                    "days_since_donation": 150,
+                    "previous_donations": 2,
+                    "prior_response_rate": 0.7,
+                    "consented": True,
+                },
+                {
+                    "donor_id": "no-consent-donor",
+                    "distance_km": 7.5,
+                    "days_since_donation": 150,
+                    "previous_donations": 2,
+                    "prior_response_rate": 0.7,
+                    "consented": False,
+                },
+            ]
+        },
+    )
+    if response.status_code == 503:
+        assert "not trained" in response.json()["detail"].lower() or "tensorflow" in response.json()[
+            "detail"
+        ].lower()
+        return
+    body = response.json()
+    assert body["advisory_only"] is True
+    by_id = {row["donor_id"]: row for row in body["results"]}
+    assert by_id["consented-donor"]["status"] == "ok"
+    assert 0.0 <= by_id["consented-donor"]["response_probability"] <= 1.0
+    assert by_id["no-consent-donor"]["status"] == "forbidden"
+    assert by_id["no-consent-donor"]["response_probability"] is None
+    assert body["refused"] == 1
+
+
+def test_stored_lstm_beats_its_own_naive_baseline_or_is_not_trained():
+    """Guards the target-scaling regression that once inflated every forecast."""
+    from scripts.evaluate_all import ARTIFACTS
+
+    metadata_files = sorted((ARTIFACTS / "deep").glob("lstm-demand-*.metadata.json"))
+    if not metadata_files:
+        return
+    metrics = json.loads(metadata_files[-1].read_text(encoding="utf-8"))["metrics"]
+    assert metrics["mae"] < metrics["baseline_mae"]
+    assert metrics["mape"] < 100
 
 
 def test_verifier_fails_closed_without_artifacts(tmp_path: Path):

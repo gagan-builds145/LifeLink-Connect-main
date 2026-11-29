@@ -1053,6 +1053,25 @@ const schema = defineSchema(
       .index("by_model", ["modelKind", "modelVersion"])
       .index("by_window", ["windowStart"]),
 
+    // Operational telemetry for calls the Convex backend actually made to the
+    // Python ML service. One row per model per UTC day. No payloads, donor or
+    // patient identifiers are stored here.
+    mlInferenceLog: defineTable({
+      modelKind: aiModelKindValidator,
+      modelVersion: v.string(),
+      windowStart: v.number(),
+      okCount: v.number(),
+      errorCount: v.number(),
+      fallbackCount: v.number(),
+      latencySamplesMs: v.array(v.number()),
+      lastSuccessAt: v.optional(v.number()),
+      lastErrorAt: v.optional(v.number()),
+      synthetic: v.boolean(),
+      updatedAt: v.number(),
+    })
+      .index("by_model_window", ["modelKind", "windowStart"])
+      .index("by_window", ["windowStart"]),
+
     aiRetentionRuns: defineTable({
       policy: v.string(),
       startedAt: v.number(),

@@ -306,8 +306,10 @@ def train_lstm(artifacts_dir: Path) -> dict[str, Any]:
             keras.callbacks.ModelCheckpoint(str(checkpoint), monitor="val_loss", save_best_only=True),
         ],
     )
-    scaled_prediction = model.predict(X_test_s[..., None], verbose=0).ravel()
-    prediction = scaler.inverse_transform(scaled_prediction.reshape(-1, 1)).ravel()
+    # The network is trained on raw unit targets, so its output is already in
+    # units. Inverse-transforming it again applied the input scaler a second
+    # time and inflated every forecast by roughly (mean + std * units).
+    prediction = model.predict(X_test_s[..., None], verbose=0).ravel()
     baseline = X_test[:, -7:].mean(axis=1)
     mae = float(np.mean(np.abs(y_test - prediction)))
     rmse = float(math.sqrt(np.mean((y_test - prediction) ** 2)))

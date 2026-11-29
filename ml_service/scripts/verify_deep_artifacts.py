@@ -200,7 +200,9 @@ def verify(artifacts_dir: Path, package: Path | None) -> tuple[int, dict[str, An
             scaler_path = deep / f"{version}.scaler.joblib"
             model = keras.models.load_model(artifact, compile=False)
             scaler = joblib.load(scaler_path)
-            inference = _inference(keras, kind, model, scaler, entry.get("metadata", {}))
+            # ``entry["metadata"]`` is the file name; the parsed metadata dict is
+            # needed here for the LSTM lookback window.
+            inference = _inference(keras, kind, model, scaler, metadata)
             entry["inference"] = inference
             entry["loaded"] = True
     except Exception as error:  # noqa: BLE001 - report the exact verification failure

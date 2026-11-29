@@ -413,6 +413,7 @@ export const refreshDemandForecasts = action({
     }
 
     let response: Response;
+    const startedAt = Date.now();
     try {
       response = await mlFetch("/v1/predict/demand/batch", {
         method: "POST",
@@ -426,12 +427,28 @@ export const refreshDemandForecasts = action({
         }),
       }, { timeoutMs: 20_000, attempts: 2 });
     } catch (error) {
+      await ctx.runMutation(internal.ml.recordMlInference, {
+        modelKind: "xgboost_demand",
+        modelVersion: "unknown",
+        ok: false,
+        latencyMs: Date.now() - startedAt,
+        fallback: false,
+        synthetic: history.includesDemo,
+      });
       throw new Error(
         `Demand forecast request failed. ${error instanceof Error ? error.message : ""}`.trim(),
       );
     }
     if (!response.ok) {
       const detail = await response.text();
+      await ctx.runMutation(internal.ml.recordMlInference, {
+        modelKind: "xgboost_demand",
+        modelVersion: "unknown",
+        ok: false,
+        latencyMs: Date.now() - startedAt,
+        fallback: false,
+        synthetic: history.includesDemo,
+      });
       throw new Error(`ML service returned HTTP ${response.status}: ${detail.slice(0, 400)}`);
     }
     const payload = (await response.json()) as {
@@ -458,6 +475,14 @@ export const refreshDemandForecasts = action({
     }
     const byGroup = new Map(payload.results.map((row) => [row.blood_group, row]));
     const runAt = Date.now();
+    await ctx.runMutation(internal.ml.recordMlInference, {
+      modelKind: "xgboost_demand",
+      modelVersion: payload.model_version ?? "unknown",
+      ok: true,
+      latencyMs: Date.now() - startedAt,
+      fallback: false,
+      synthetic: payload.results.some((row) => row.synthetic_training_data === true),
+    });
     const forecasts = BLOOD_GROUPS.map((bloodGroup) => {
       const row = byGroup.get(bloodGroup);
       if (!row || row.status !== "ok") {
@@ -722,6 +747,7 @@ export const runAnomalyScan = action({
     let modelVersion = "isolation-forest-unknown";
     let syntheticData = history.includesDemo;
     for (const group of groups) {
+      const startedAt = Date.now();
       const response = await mlFetch("/v1/detect/anomalies", {
         method: "POST",
         body: JSON.stringify({
@@ -732,6 +758,14 @@ export const runAnomalyScan = action({
         }),
       }, { timeoutMs: 15_000, attempts: 2 });
       if (!response.ok) {
+        await ctx.runMutation(internal.ml.recordMlInference, {
+          modelKind: "isolation_forest",
+          modelVersion: "unknown",
+          ok: false,
+          latencyMs: Date.now() - startedAt,
+          fallback: false,
+          synthetic: history.includesDemo,
+        });
         throw new Error(`Anomaly service returned HTTP ${response.status} for ${group.bloodGroup}.`);
       }
       const payload = (await response.json()) as {
@@ -756,6 +790,14 @@ export const runAnomalyScan = action({
       }
       modelVersion = payload.model_version ?? modelVersion;
       syntheticData = syntheticData || payload.synthetic_training_data === true;
+      await ctx.runMutation(internal.ml.recordMlInference, {
+        modelKind: "isolation_forest",
+        modelVersion: payload.model_version ?? "unknown",
+        ok: true,
+        latencyMs: Date.now() - startedAt,
+        fallback: false,
+        synthetic: payload.synthetic_training_data === true,
+      });
       for (const finding of payload.findings ?? []) {
         findings.push({
           bloodGroup: group.bloodGroup,
@@ -1049,7 +1091,172 @@ export const mlServiceStatus = action({
 });
 
 /* ------------------------------------------------------------------ */
-/* Scheduled refresh
+/* Inference telemetry                                                 */
+/* ------------------------------------------------------------------ */
+
+const TELEMETRY_LATENCY_SAMPLES = 100;
+
+/** UTC day boundary, so daily rows are stable across server time zones. */
+function utcDayStart(timestamp: number) {
+  const date = new Date(timestamp);
+  return Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
+}
+
+/**
+ * Record the outcome of one real backend-to-service call. Only counts, a
+ * rounded latency and the model version are stored: never a request payload,
+ * donor, patient or token.
+ */
+export const recordMlInference = internalMutation({
+  args: {
+    modelKind: v.union(
+      v.literal("xgboost_demand"),
+      v.literal("isolation_forest"),
+      v.literal("ann_donor"),
+      v.literal("random_forest_donor"),
+      v.literal("lstm_demand"),
+      v.literal("autoencoder_inventory"),
+    ),
+    modelVersion: v.string(),
+    ok: v.boolean(),
+    latencyMs: v.number(),
+    fallback: v.boolean(),
+    synthetic: v.boolean(),
+  },
+  handler: async (ctx, args) => {
+    const now = Date.now();
+    const windowStart = utcDayStart(now);
+    const latencyMs = Number.isFinite(args.latencyMs)
+      ? Math.max(0, Math.min(600_000, Math.round(args.latencyMs)))
+      : 0;
+    const version = args.modelVersion.slice(0, 120) || "unknown";
+    const existing = await ctx.db
+      .query("mlInferenceLog")
+      .withIndex("by_model_window", (q) =>
+        q.eq("modelKind", args.modelKind).eq("windowStart", windowStart),
+      )
+      .first();
+    if (!existing) {
+      await ctx.db.insert("mlInferenceLog", {
+        modelKind: args.modelKind,
+        modelVersion: version,
+        windowStart,
+        okCount: args.ok ? 1 : 0,
+        errorCount: args.ok ? 0 : 1,
+        fallbackCount: args.fallback ? 1 : 0,
+        latencySamplesMs: [latencyMs],
+        lastSuccessAt: args.ok ? now : undefined,
+        lastErrorAt: args.ok ? undefined : now,
+        synthetic: args.synthetic,
+        updatedAt: now,
+      });
+      return { recorded: true };
+    }
+    const samples = [...existing.latencySamplesMs, latencyMs].slice(
+      -TELEMETRY_LATENCY_SAMPLES,
+    );
+    await ctx.db.patch(existing._id, {
+      modelVersion: version === "unknown" ? existing.modelVersion : version,
+      okCount: existing.okCount + (args.ok ? 1 : 0),
+      errorCount: existing.errorCount + (args.ok ? 0 : 1),
+      fallbackCount: existing.fallbackCount + (args.fallback ? 1 : 0),
+      latencySamplesMs: samples,
+      lastSuccessAt: args.ok ? now : existing.lastSuccessAt,
+      lastErrorAt: args.ok ? existing.lastErrorAt : now,
+      synthetic: existing.synthetic || args.synthetic,
+      updatedAt: now,
+    });
+    return { recorded: true };
+  },
+});
+
+function percentile(samples: number[], target: number): number | null {
+  if (samples.length === 0) return null;
+  const sorted = [...samples].sort((a, b) => a - b);
+  const index = Math.min(
+    sorted.length - 1,
+    Math.max(0, Math.ceil((target / 100) * sorted.length) - 1),
+  );
+  return sorted[index];
+}
+
+/**
+ * Administrator-only telemetry for the AI dashboard. Reports what the backend
+ * actually recorded over the last seven days; empty scopes stay zero rather
+ * than being estimated.
+ */
+export const mlInferenceSummary = query({
+  args: { days: v.optional(v.number()) },
+  handler: async (ctx, args) => {
+    const user = await optionalUser(ctx);
+    if (!user || roleOf(user) !== "admin") return null;
+    const days = Math.max(1, Math.min(30, Math.floor(args.days ?? 7)));
+    const since = utcDayStart(Date.now()) - (days - 1) * DAY_MS;
+    const rows = await ctx.db
+      .query("mlInferenceLog")
+      .withIndex("by_window", (q) => q.gte("windowStart", since))
+      .collect();
+    const byModel = new Map<
+      string,
+      {
+        modelKind: string;
+        modelVersion: string | null;
+        okCount: number;
+        errorCount: number;
+        fallbackCount: number;
+        samples: number[];
+        lastSuccessAt: number | null;
+        lastErrorAt: number | null;
+        synthetic: boolean;
+      }
+    >();
+    for (const row of rows) {
+      const current = byModel.get(row.modelKind) ?? {
+        modelKind: row.modelKind,
+        modelVersion: null,
+        okCount: 0,
+        errorCount: 0,
+        fallbackCount: 0,
+        samples: [],
+        lastSuccessAt: null,
+        lastErrorAt: null,
+        synthetic: false,
+      };
+      current.modelVersion = row.modelVersion || current.modelVersion;
+      current.okCount += row.okCount;
+      current.errorCount += row.errorCount;
+      current.fallbackCount += row.fallbackCount;
+      current.samples.push(...row.latencySamplesMs);
+      if (row.lastSuccessAt != null) {
+        current.lastSuccessAt = Math.max(current.lastSuccessAt ?? 0, row.lastSuccessAt);
+      }
+      if (row.lastErrorAt != null) {
+        current.lastErrorAt = Math.max(current.lastErrorAt ?? 0, row.lastErrorAt);
+      }
+      current.synthetic = current.synthetic || row.synthetic;
+      byModel.set(row.modelKind, current);
+    }
+    return {
+      windowDays: days,
+      since,
+      models: [...byModel.values()].map((row) => ({
+        modelKind: row.modelKind,
+        modelVersion: row.modelVersion,
+        okCount: row.okCount,
+        errorCount: row.errorCount,
+        fallbackCount: row.fallbackCount,
+        p50LatencyMs: percentile(row.samples, 50),
+        p95LatencyMs: percentile(row.samples, 95),
+        lastSuccessAt: row.lastSuccessAt,
+        lastErrorAt: row.lastErrorAt,
+        synthetic: row.synthetic,
+      })),
+    };
+  },
+});
+
+/* ------------------------------------------------------------------ */
+/* Scheduled refresh                                                   */
 /* ------------------------------------------------------------------ */
 
 /**
@@ -1078,6 +1285,7 @@ export const refreshScheduledForecasts = internalAction({
       if (activeGroups.length === 0) {
         return { skipped: true, reason: "No demand history." };
       }
+      const startedAt = Date.now();
       const response = await mlFetch("/v1/predict/demand/batch", {
         method: "POST",
         body: JSON.stringify({
@@ -1090,6 +1298,14 @@ export const refreshScheduledForecasts = internalAction({
         }),
       }, { timeoutMs: 20_000, attempts: 2 });
       if (!response.ok) {
+        await ctx.runMutation(internal.ml.recordMlInference, {
+          modelKind: "xgboost_demand",
+          modelVersion: "unknown",
+          ok: false,
+          latencyMs: Date.now() - startedAt,
+          fallback: false,
+          synthetic: history.includesDemo,
+        });
         throw new Error(`HTTP ${response.status}`);
       }
       const payload = (await response.json()) as {
@@ -1106,6 +1322,14 @@ export const refreshScheduledForecasts = internalAction({
           synthetic_training_data?: boolean;
         }>;
       };
+      await ctx.runMutation(internal.ml.recordMlInference, {
+        modelKind: "xgboost_demand",
+        modelVersion: payload.model_version ?? "unknown",
+        ok: payload.model_ready,
+        latencyMs: Date.now() - startedAt,
+        fallback: !payload.model_ready,
+        synthetic: payload.results.some((row) => row.synthetic_training_data === true),
+      });
       if (!payload.model_ready) {
         return { skipped: true, reason: "Model artifact unavailable." };
       }

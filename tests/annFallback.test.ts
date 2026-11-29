@@ -308,7 +308,7 @@ function assentedIds(stub: Stub, path: string): DonorId[] {
 }
 
 describe("ANN donor ranking: success and fallback", () => {
-  test("Test 1: a complete ANN batch replaces the Random Forest ranking", async () => {
+  test("Test 1: a complete ANN batch ranks donors without invoking the Random Forest", async () => {
     const t = convexTest(schema, modules);
     const network = await setup(t);
     const near = await addDonor(t, { label: "Near Donor", city: "Pune" });
@@ -317,18 +317,14 @@ describe("ANN donor ranking: success and fallback", () => {
     const { result, stub } = await escalate(t, {
       requestId: network.requestId,
       actorUserId: network.hospitalUser,
-      rf: (body) => jsonResponse(scores(body, (i) => (i === 0 ? 0.4 : 0.6), "rf")),
       ann: (body) => jsonResponse(scores(body, (i) => (i === 0 ? 0.2 : 0.9), "ann")),
     });
 
     expect(result.model).toBe("python_ann");
     expect(result.invited).toBe(2);
-    // The Random Forest is the baseline stage and always runs first; the ANN
-    // then replaces its ordering only when it scored every candidate.
-    expect(stub.calls.map((call) => call.path)).toEqual([
-      "/v1/predict/donor/batch",
-      "/ai/ann/predict/batch",
-    ]);
+    // The ANN is the primary ranker: it runs first, and a complete batch means
+    // the Random Forest is never contacted (the stub throws if it is).
+    expect(stub.calls.map((call) => call.path)).toEqual(["/ai/ann/predict/batch"]);
     expect(stub.calls.every((call) => call.authorization === "Bearer synthetic-test-token")).toBe(true);
     expect(assentedIds(stub, "/ai/ann/predict/batch").sort()).toEqual(
       [String(near.profile), String(far.profile)].sort(),
@@ -346,12 +342,39 @@ describe("ANN donor ranking: success and fallback", () => {
 
     const log = await telemetry(t);
     const ann = log.find((row) => row.modelKind === "ann_donor");
-    const rf = log.find((row) => row.modelKind === "random_forest_donor");
     expect(ann).toMatchObject({ okCount: 1, errorCount: 0, fallbackCount: 0 });
-    expect(rf).toMatchObject({ okCount: 1, fallbackCount: 0 });
+    expect(log.some((row) => row.modelKind === "random_forest_donor")).toBe(false);
   });
 
-  test("Test 2: an ANN 503 keeps the Random Forest ranking", async () => {
+  test("Test 1b: ANN ranking does not depend on the Random Forest being available", async () => {
+    const t = convexTest(schema, modules);
+    const network = await setup(t);
+    await addDonor(t, { label: "RF Outage One" });
+    await addDonor(t, { label: "RF Outage Two" });
+
+    let rfCalls = 0;
+    const { result, stub } = await escalate(t, {
+      requestId: network.requestId,
+      actorUserId: network.hospitalUser,
+      rf: () => {
+        rfCalls += 1;
+        return jsonResponse({ detail: "random forest unavailable" }, 503);
+      },
+      ann: (body) => jsonResponse(scores(body, (i) => (i === 0 ? 0.1 : 0.8), "ann")),
+    });
+
+    expect(result.model).toBe("python_ann");
+    expect(result.invited).toBe(2);
+    expect(rfCalls).toBe(0);
+    expect(stub.calls.map((call) => call.path)).toEqual(["/ai/ann/predict/batch"]);
+    expect((await telemetry(t)).some((row) => row.modelKind === "random_forest_donor")).toBe(false);
+
+    const rows = await invitations(t);
+    expect(rows.map((row) => row.responseProbability)).toEqual([0.8, 0.1]);
+    expect(rows.every((row) => row.responseModel === "ann_donor_response")).toBe(true);
+  });
+
+  test("Test 2: an ANN 503 falls back to the Random Forest ranking", async () => {
     const t = convexTest(schema, modules);
     const network = await setup(t);
     await addDonor(t, { label: "RF Donor One" });
@@ -366,9 +389,10 @@ describe("ANN donor ranking: success and fallback", () => {
 
     expect(result.model).toBe("python_random_forest");
     expect(result.invited).toBe(2);
+    // The ANN is attempted first; only its failure triggers the fallback.
     expect(stub.calls.map((call) => call.path)).toEqual([
-      "/v1/predict/donor/batch",
       "/ai/ann/predict/batch",
+      "/v1/predict/donor/batch",
     ]);
 
     const rows = await invitations(t);
@@ -378,8 +402,11 @@ describe("ANN donor ranking: success and fallback", () => {
     expect(rows.every((row) => row.responseModelVersion === "rf-synthetic-1")).toBe(true);
     expect(rows.every((row) => row.responseExplanation === "Synthetic test score.")).toBe(true);
 
-    const ann = (await telemetry(t)).find((row) => row.modelKind === "ann_donor");
+    const log = await telemetry(t);
+    const ann = log.find((row) => row.modelKind === "ann_donor");
+    const rf = log.find((row) => row.modelKind === "random_forest_donor");
     expect(ann).toMatchObject({ okCount: 0, errorCount: 1, fallbackCount: 1 });
+    expect(rf).toMatchObject({ okCount: 1, fallbackCount: 0 });
   });
 
   test("Test 3: an ANN timeout falls back to the Random Forest and stays idempotent", async () => {
@@ -399,8 +426,12 @@ describe("ANN donor ranking: success and fallback", () => {
 
     expect(first.result.model).toBe("python_random_forest");
     expect(first.result.invited).toBe(1);
-    // ANN requests are not retried, so the timeout produces exactly one call.
-    expect(first.stub.calls.filter((call) => call.path === "/ai/ann/predict/batch")).toHaveLength(1);
+    // ANN requests are not retried, so the timeout produces exactly one ANN
+    // call, followed by one Random Forest fallback call.
+    expect(first.stub.calls.map((call) => call.path)).toEqual([
+      "/ai/ann/predict/batch",
+      "/v1/predict/donor/batch",
+    ]);
 
     const afterFirst = await invitations(t);
     expect(afterFirst).toHaveLength(1);
@@ -428,7 +459,7 @@ describe("ANN donor ranking: success and fallback", () => {
       await addDonor(t, { label: "Partial Three" }),
     ];
 
-    const { result } = await escalate(t, {
+    const { result, stub } = await escalate(t, {
       requestId: network.requestId,
       actorUserId: network.hospitalUser,
       rf: (body) => jsonResponse(scores(body, (i) => 0.2 + i * 0.1, "rf")),
@@ -441,6 +472,13 @@ describe("ANN donor ranking: success and fallback", () => {
 
     expect(result.model).toBe("python_random_forest");
     expect(result.invited).toBe(3);
+    expect(stub.calls.map((call) => call.path)).toEqual([
+      "/ai/ann/predict/batch",
+      "/v1/predict/donor/batch",
+    ]);
+    // The fallback covers the complete eligible candidate set.
+    const rfBody = stub.calls.find((call) => call.path === "/v1/predict/donor/batch")?.body.donors ?? [];
+    expect(new Set(rfBody.map((donor) => String(donor.donor_id))).size).toBe(donors.length);
     const rows = await invitations(t);
     expect(rows).toHaveLength(3);
     expect(
@@ -454,7 +492,7 @@ describe("ANN donor ranking: success and fallback", () => {
     expect(ann).toMatchObject({ okCount: 0, fallbackCount: 1 });
   });
 
-  test("Test 5: when the ranked model is unavailable, ordering is distance-only with no fabricated score", async () => {
+  test("Test 5: ANN and Random Forest failure produces distance-only ordering with explicit metadata", async () => {
     const t = convexTest(schema, modules);
     const network = await setup(t);
     const far = await addDonor(t, { label: "Zone Far", city: "Mumbai" });
@@ -467,20 +505,22 @@ describe("ANN donor ranking: success and fallback", () => {
       ann: () => jsonResponse({ detail: "donor model unavailable" }, 503),
     });
 
-    // The service is configured, but neither model produced a ranking. The
-    // Random Forest stage retries once (two attempts); because the ANN stage
-    // only upgrades a successful RF ranking, it is not attempted at all.
+    // The service is configured but neither model produced a ranking. The ANN
+    // is asked first; the Random Forest fallback retries once (two attempts).
     expect(stub.calls.map((call) => call.path)).toEqual([
+      "/ai/ann/predict/batch",
       "/v1/predict/donor/batch",
       "/v1/predict/donor/batch",
     ]);
     expect(result.invited).toBe(2);
-    expect(result.model).toBe("ml_not_configured");
+    expect(result.model).toBe("distance_only_fallback");
 
     const rows = await invitations(t);
     expect(rows).toHaveLength(2);
     expect(rows.every((row) => row.responseProbability === undefined)).toBe(true);
     expect(rows.every((row) => row.predictedAt === undefined)).toBe(true);
+    expect(rows.every((row) => row.responseModelVersion === undefined)).toBe(true);
+    expect(rows.every((row) => row.responseModel === "distance_only_fallback")).toBe(true);
     expect(rows.every((row) => row.responseExplanation?.includes("HTTP 503"))).toBe(true);
     const distances = rows.map((row) => row.distanceKm ?? Number.MAX_SAFE_INTEGER);
     expect(distances).toEqual([...distances].sort((a, b) => a - b));
@@ -493,8 +533,9 @@ describe("ANN donor ranking: success and fallback", () => {
 
     const log = await telemetry(t);
     const rf = log.find((row) => row.modelKind === "random_forest_donor");
+    const ann = log.find((row) => row.modelKind === "ann_donor");
     expect(rf).toMatchObject({ okCount: 0, errorCount: 1, fallbackCount: 1 });
-    expect(log.some((row) => row.modelKind === "ann_donor")).toBe(false);
+    expect(ann).toMatchObject({ okCount: 0, errorCount: 1, fallbackCount: 1 });
 
     const audits = await t.run((ctx) => ctx.db.query("auditLogs").collect());
     expect(audits.some((row) => row.action === "donorFallback.invitations")).toBe(true);
@@ -506,7 +547,7 @@ describe("ANN donor ranking: success and fallback", () => {
     const first = await addDonor(t, { label: "Malformed One" });
     await addDonor(t, { label: "Malformed Two" });
 
-    const { result } = await escalate(t, {
+    const { result, stub } = await escalate(t, {
       requestId: network.requestId,
       actorUserId: network.hospitalUser,
       rf: (body) => jsonResponse(scores(body, (i) => 0.44 + i * 0.01, "rf")),
@@ -524,6 +565,10 @@ describe("ANN donor ranking: success and fallback", () => {
     });
 
     expect(result.model).toBe("python_random_forest");
+    expect(stub.calls.map((call) => call.path)).toEqual([
+      "/ai/ann/predict/batch",
+      "/v1/predict/donor/batch",
+    ]);
     const rows = await invitations(t);
     expect(rows).toHaveLength(2);
     expect(rows.map((row) => row.responseProbability).sort()).toEqual([0.44, 0.45]);
@@ -565,6 +610,7 @@ describe("ANN donor ranking: consent, eligibility and idempotency", () => {
 
     expect(result.skippedNoConsent).toBe(3);
     expect(result.invited).toBe(1);
+    expect(stub.calls.map((call) => call.path)).toEqual(["/ai/ann/predict/batch"]);
     const annBody = stub.calls.find((call) => call.path === "/ai/ann/predict/batch")?.body.donors ?? [];
     expect(annBody.map((donor) => String(donor.donor_id))).toEqual([String(consented.profile)]);
     expect(annBody.every((donor) => donor.consented === true)).toBe(true);
@@ -679,6 +725,7 @@ describe("ANN donor ranking: consent, eligibility and idempotency", () => {
 
     expect(result.skippedMedicalInterval).toBe(1);
     expect(result.invited).toBe(1);
+    expect(stub.calls.map((call) => call.path)).toEqual(["/ai/ann/predict/batch"]);
     const annIds = (stub.calls.find((call) => call.path === "/ai/ann/predict/batch")?.body.donors ?? []).map(
       (donor) => String(donor.donor_id),
     );

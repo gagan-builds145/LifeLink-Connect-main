@@ -58,6 +58,15 @@ type FallbackModel =
   | "distance_only_fallback"
   | "ml_not_configured";
 
+type MlDonorResultRow = {
+  donor_id?: string;
+  status?: string;
+  response_probability?: number | null;
+  model_version?: string | null;
+  synthetic_training_data?: boolean;
+  explanation?: string;
+};
+
 export type DonorEscalationResult = {
   invited: number;
   eligible: number;
@@ -461,6 +470,7 @@ export const commitDonorEscalation = internalMutation({
 
 /**
  * Internal action shared by manual escalation and automatic allocation.
+ * The ANN is the primary ranker and the Random Forest is only its fallback.
  * Failures are explicit: invitations can still be created, but no ML score is
  * stored and the invitation records say distance-only fallback was used.
  */
@@ -483,98 +493,24 @@ export const escalateForRequest = internalAction({
       synthetic: boolean;
       explanation: string;
     }> = [];
-    let model: FallbackModel = "ml_not_configured";
-    let fallbackReason: string | undefined =
-      "ML_SERVICE_URL is not configured; invitations were ranked by distance only.";
+    const mlConfigured = mlServiceConfigured();
+    // A configured service that returns nothing usable is an explicit
+    // distance-only fallback; an absent service is reported as unconfigured.
+    let model: FallbackModel = mlConfigured
+      ? "distance_only_fallback"
+      : "ml_not_configured";
+    let fallbackReason: string | undefined = mlConfigured
+      ? undefined
+      : "ML_SERVICE_URL is not configured; invitations were ranked by distance only.";
 
-    if (mlServiceConfigured() && prepared.candidates.length > 0) {
-      const rfStartedAt = Date.now();
-      try {
-        const response = await mlFetch(
-          "/v1/predict/donor/batch",
-          {
-            method: "POST",
-            body: JSON.stringify({
-              donors: prepared.candidates.map((candidate) => ({
-                donor_id: String(candidate.donorProfileId),
-                distance_km: candidate.distanceKm,
-                days_since_donation: candidate.daysSinceDonation,
-                previous_donations: candidate.previousDonations,
-                prior_response_rate: candidate.priorResponseRate,
-                consented: true,
-              })),
-            }),
-          },
-          { timeoutMs: 12_000, attempts: 2 },
-        );
-        const payload = (await response.json()) as {
-          model_ready?: boolean;
-          results?: Array<{
-            donor_id?: string;
-            status?: string;
-            response_probability?: number | null;
-            model_version?: string | null;
-            synthetic_training_data?: boolean;
-            explanation?: string;
-          }>;
-        };
-        if (!response.ok) {
-          fallbackReason = `ML donor service returned HTTP ${response.status}; distance-only ordering was used.`;
-        } else if (!payload.model_ready) {
-          fallbackReason = "ML donor model is unavailable; distance-only ordering was used.";
-        } else {
-          const byId = new Map(
-            (payload.results ?? [])
-              .filter((row) => row.donor_id)
-              .map((row) => [row.donor_id!, row]),
-          );
-          for (const candidate of prepared.candidates) {
-            const row = byId.get(String(candidate.donorProfileId));
-            if (row?.status !== "ok" || typeof row.response_probability !== "number") {
-              continue;
-            }
-            scores.push({
-              donorProfileId: candidate.donorProfileId,
-              responseProbability: Math.min(1, Math.max(0, row.response_probability)),
-              modelVersion: row.model_version ?? null,
-              synthetic: row.synthetic_training_data === true,
-              explanation:
-                row.explanation ??
-                "Random Forest response likelihood; not a medical eligibility decision.",
-            });
-          }
-          if (scores.length > 0) {
-            model = "python_random_forest";
-            fallbackReason = undefined;
-          } else {
-            fallbackReason = "ML service returned no usable donor scores; distance-only ordering was used.";
-          }
-        }
-      } catch (error) {
-        fallbackReason = `ML donor service failed (${
-          error instanceof Error ? error.message : "network error"
-        }); distance-only ordering was used.`;
-      }
-      await ctx.runMutation(internal.ml.recordMlInference, {
-        modelKind: "random_forest_donor",
-        modelVersion: scores[0]?.modelVersion ?? "unknown",
-        ok: model === "python_random_forest",
-        latencyMs: Date.now() - rfStartedAt,
-        fallback: model !== "python_random_forest",
-        synthetic: scores.some((score) => score.synthetic),
-      });
-    } else if (!mlServiceConfigured()) {
-      fallbackReason = "ML_SERVICE_URL is not configured; invitations were ranked by distance only.";
-    }
-
-    // The ANN is preferred when its artifact is available and it scored every
-    // candidate. A partial ANN batch keeps the Random Forest ranking instead of
-    // mixing two differently calibrated probabilities in one ordering.
-    if (model === "python_random_forest" && prepared.candidates.length > 0) {
-      const annStartedAt = Date.now();
+    if (mlConfigured && prepared.candidates.length > 0) {
+      // Stage 1: the ANN is the primary ranker. It only reorders the
+      // deterministic candidate set; it cannot add, drop or consent a donor.
+      let annFailure: string | undefined;
       let annModelVersion = "unknown";
       let annSucceeded = false;
       let annSynthetic = false;
+      const annStartedAt = Date.now();
       try {
         const annResponse = await mlFetch(
           "/ai/ann/predict/batch",
@@ -593,18 +529,15 @@ export const escalateForRequest = internalAction({
           },
           { timeoutMs: 12_000, attempts: 1 },
         );
-        if (annResponse.ok) {
+        if (!annResponse.ok) {
+          annFailure = `ANN donor service returned HTTP ${annResponse.status}`;
+        } else {
           const annPayload = (await annResponse.json()) as {
             model_ready?: boolean;
-            results?: Array<{
-              donor_id?: string;
-              status?: string;
-              response_probability?: number | null;
-              model_version?: string | null;
-              synthetic_training_data?: boolean;
-              explanation?: string;
-            }>;
+            results?: MlDonorResultRow[];
           };
+          annModelVersion = annPayload.results?.[0]?.model_version ?? "unknown";
+          annSynthetic = annPayload.results?.some((row) => row.synthetic_training_data === true) === true;
           const annById = new Map(
             (annPayload.results ?? [])
               .filter((row) => row.donor_id)
@@ -613,7 +546,11 @@ export const escalateForRequest = internalAction({
           const annScores: typeof scores = [];
           for (const candidate of prepared.candidates) {
             const row = annById.get(String(candidate.donorProfileId));
-            if (row?.status !== "ok" || typeof row.response_probability !== "number") {
+            if (
+              row?.status !== "ok" ||
+              typeof row.response_probability !== "number" ||
+              !Number.isFinite(row.response_probability)
+            ) {
               continue;
             }
             annScores.push({
@@ -627,19 +564,23 @@ export const escalateForRequest = internalAction({
                 "ANN response likelihood for a consented donor; not a medical eligibility decision.",
             });
           }
-          annModelVersion = annPayload.results?.[0]?.model_version ?? "unknown";
-          annSynthetic = annScores.some((score) => score.synthetic);
-          if (annScores.length === prepared.candidates.length) {
-            scores.length = 0;
+          if (annPayload.model_ready === false) {
+            annFailure = "ANN donor model is unavailable";
+          } else if (annScores.length === prepared.candidates.length) {
             scores.push(...annScores);
             model = "python_ann";
             fallbackReason = undefined;
             annSucceeded = true;
+          } else {
+            // A partial ANN batch is never used as if it were a complete
+            // ranking: mixing scored and unscored donors would fabricate order.
+            annFailure = `ANN returned ${annScores.length} of ${prepared.candidates.length} usable donor scores`;
           }
         }
-      } catch {
-        // Keep the Random Forest ranking; the ANN is an optional improvement and
-        // its failure must never block donor invitations.
+      } catch (error) {
+        annFailure = `ANN donor service failed (${
+          error instanceof Error ? error.message : "network error"
+        })`;
       }
       await ctx.runMutation(internal.ml.recordMlInference, {
         modelKind: "ann_donor",
@@ -649,6 +590,100 @@ export const escalateForRequest = internalAction({
         fallback: !annSucceeded,
         synthetic: annSynthetic,
       });
+
+      // Stage 2: the Random Forest is only a fallback for an ANN that produced
+      // no complete ranking. It is never contacted after ANN success.
+      if (!annSucceeded) {
+        let rfFailure: string | undefined;
+        let rfModelVersion = "unknown";
+        let rfSucceeded = false;
+        let rfSynthetic = false;
+        const rfStartedAt = Date.now();
+        try {
+          const response = await mlFetch(
+            "/v1/predict/donor/batch",
+            {
+              method: "POST",
+              body: JSON.stringify({
+                donors: prepared.candidates.map((candidate) => ({
+                  donor_id: String(candidate.donorProfileId),
+                  distance_km: candidate.distanceKm,
+                  days_since_donation: candidate.daysSinceDonation,
+                  previous_donations: candidate.previousDonations,
+                  prior_response_rate: candidate.priorResponseRate,
+                  consented: true,
+                })),
+              }),
+            },
+            { timeoutMs: 12_000, attempts: 2 },
+          );
+          const payload = (await response.json()) as {
+            model_ready?: boolean;
+            results?: MlDonorResultRow[];
+          };
+          rfModelVersion = payload.results?.[0]?.model_version ?? "unknown";
+          rfSynthetic = payload.results?.some((row) => row.synthetic_training_data === true) === true;
+          if (!response.ok) {
+            rfFailure = `Random Forest donor service returned HTTP ${response.status}`;
+          } else if (payload.model_ready === false) {
+            rfFailure = "Random Forest donor model is unavailable";
+          } else {
+            const byId = new Map(
+              (payload.results ?? [])
+                .filter((row) => row.donor_id)
+                .map((row) => [row.donor_id!, row]),
+            );
+            const rfScores: typeof scores = [];
+            for (const candidate of prepared.candidates) {
+              const row = byId.get(String(candidate.donorProfileId));
+              if (
+                row?.status !== "ok" ||
+                typeof row.response_probability !== "number" ||
+                !Number.isFinite(row.response_probability)
+              ) {
+                continue;
+              }
+              rfScores.push({
+                donorProfileId: candidate.donorProfileId,
+                responseProbability: Math.min(1, Math.max(0, row.response_probability)),
+                modelVersion: row.model_version ?? null,
+                synthetic: row.synthetic_training_data === true,
+                explanation:
+                  row.explanation ??
+                  "Random Forest response likelihood; not a medical eligibility decision.",
+              });
+            }
+            if (rfScores.length === prepared.candidates.length) {
+              scores.push(...rfScores);
+              model = "python_random_forest";
+              fallbackReason = undefined;
+              rfSucceeded = true;
+            } else {
+              rfFailure = `Random Forest returned ${rfScores.length} of ${prepared.candidates.length} usable donor scores`;
+            }
+          }
+        } catch (error) {
+          rfFailure = `Random Forest donor service failed (${
+            error instanceof Error ? error.message : "network error"
+          })`;
+        }
+        await ctx.runMutation(internal.ml.recordMlInference, {
+          modelKind: "random_forest_donor",
+          modelVersion: rfModelVersion,
+          ok: rfSucceeded,
+          latencyMs: Date.now() - rfStartedAt,
+          fallback: !rfSucceeded,
+          synthetic: rfSynthetic,
+        });
+        if (!rfSucceeded) {
+          model = "distance_only_fallback";
+          fallbackReason = `${annFailure ?? "ANN ranking was unavailable"}; ${
+            rfFailure ?? "Random Forest ranking was unavailable"
+          }; distance-only ordering was used.`;
+        }
+      }
+    } else if (!mlConfigured) {
+      fallbackReason = "ML_SERVICE_URL is not configured; invitations were ranked by distance only.";
     }
 
     return await ctx.runMutation(

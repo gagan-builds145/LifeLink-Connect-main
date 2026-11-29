@@ -129,7 +129,7 @@ sequenceDiagram
   S->>S: Return-to-base → COMPLETED
 ```
 
-If reservations do not cover the request, the public `autoAllocate` action commits the stock transaction first, then calls `donorPrediction.escalateForRequest`. That query builds candidates using deterministic compatibility, availability, donation-interval and active-consent checks. Only those candidates are sent to the Python batch endpoint; the Random Forest can reorder them but cannot add an ineligible donor. Invitations are committed in a second mutation that re-checks consent and reservations. If ML is unavailable, the commit uses distance ordering and stores no probability.
+If reservations do not cover the request, the public `autoAllocate` action commits the stock transaction first, then calls `donorPrediction.escalateForRequest`. That query builds candidates using deterministic compatibility, availability, donation-interval and active-consent checks. Only those candidates are sent to the Python endpoints. The ANN is the primary ranker; the Random Forest is only attempted when the ANN is unavailable, times out, or returns invalid or incomplete scores. Either model can reorder candidates but cannot add an ineligible or unconsented donor. Invitations are committed in a second mutation that re-checks consent and reservations. If ML is unavailable, the commit uses distance ordering and stores no probability.
 
 ## 5. Safety and authorization invariants
 

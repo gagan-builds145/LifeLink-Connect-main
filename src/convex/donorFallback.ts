@@ -271,8 +271,9 @@ export const currentEscalationActor = internalQuery({
 
 /**
  * Manual donor fallback. Deterministic eligibility is checked in the mutation,
- * while the Python Random Forest only orders already-eligible, consented donors.
- * If the ML service is unavailable, invitations still proceed by distance only.
+ * while the Python ANN (with the Random Forest as its fallback) only orders
+ * already-eligible, consented donors. If neither model is available,
+ * invitations still proceed by distance only.
  */
 export const escalateRequest = action({
   args: { requestId: v.id("bloodRequests"), note: v.optional(v.string()) },

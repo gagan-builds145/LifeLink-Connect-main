@@ -572,6 +572,15 @@ export default function HospitalPatientRecords() {
               {recordsResult.records.length} document(s)
             </span>
           </div>
+          {!recordsResult.consentGranted && (
+            <Alert className="mt-3">
+              <AlertDescription>
+                This donor has not granted {org?.name ?? "this hospital"} access to records held by
+                other hospitals. Only documents uploaded by your own staff are listed here — you can
+                still upload a new record below.
+              </AlertDescription>
+            </Alert>
+          )}
           {recordsResult.records.length === 0 ? (
             <EmptyState
               icon={FileText}

@@ -586,7 +586,11 @@ export default function RedCrossDashboard() {
   const donors = useQuery(api.donors.directory, {
     bloodGroup: donorGroup === "all" ? undefined : (donorGroup as (typeof BLOOD_GROUPS)[number]),
   });
-  const audit = useQuery(api.stats.auditTrail, { limit: 60 });
+  // The audit trail is a network-oversight read model. A blood bank workspace
+  // must not subscribe to it: the query rejects a non-oversight role, and a
+  // rejected subscription would break the whole dashboard.
+  const isOversight = me?.user.role === "red_cross" || me?.user.role === "admin";
+  const audit = useQuery(api.stats.auditTrail, isOversight ? { limit: 60 } : "skip");
   const updateStatus = useMutation(api.requests.updateStatus);
   const updateCampStatus = useMutation(api.camps.updateCampStatus);
   const offerStockHelp = useMutation(api.inventory.offerStockHelp);
@@ -615,7 +619,7 @@ export default function RedCrossDashboard() {
     { key: "inventory", label: "Blood inventory", icon: Droplets, badge: alerts?.lowStock.length },
     { key: "camps", label: "Donation camps", icon: CalendarHeart },
     { key: "donors", label: "Donors & donations", icon: Users },
-    { key: "audit", label: "Audit trail", icon: FileClock },
+    ...(isOversight ? [{ key: "audit", label: "Audit trail", icon: FileClock }] : []),
   ];
 
   const offerHelpOnAlert = async (alertId: Id<"stockAlerts">) => {
@@ -874,6 +878,7 @@ export default function RedCrossDashboard() {
                 ))}
               </div>
             </section>
+            {isOversight && (
             <section className="min-w-0 rounded-2xl border border-border bg-card p-5">
               <div className="flex items-center justify-between">
                 <h2 className="text-[14px] font-bold">Recent audit events</h2>
@@ -893,6 +898,7 @@ export default function RedCrossDashboard() {
                 {audit && audit.length === 0 && <p className="py-4 text-center text-[11px] text-muted-foreground">No audit entries yet.</p>}
               </div>
             </section>
+            )}
           </div>
         </div>
       )}
@@ -1305,7 +1311,9 @@ export default function RedCrossDashboard() {
             </p>
           </div>
           <div className="rounded-2xl border border-border bg-card">
-            {audit === undefined ? (
+            {!isOversight ? (
+              <EmptyState icon={FileClock} title="Red Cross oversight only" description="The network audit trail is visible to Red Cross and admin accounts." />
+            ) : audit === undefined ? (
               <div className="flex items-center justify-center gap-2 py-14 text-[12px] text-muted-foreground"><Loader2 className="size-4 animate-spin" /> Loading audit log…</div>
             ) : audit.length === 0 ? (
               <EmptyState icon={FileClock} title="No audit events yet" description="Status changes and inventory movements will appear here with their actor role and timestamp." />

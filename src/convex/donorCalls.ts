@@ -8,7 +8,14 @@ import {
 } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import { getDonorProfile, requireStaff, requireUser, roleOf } from "./lib/helpers";
+import {
+  getDonorProfile,
+  hasAnyRole,
+  optionalUser,
+  requireUser,
+  roleOf,
+  STAFF_ROLES,
+} from "./lib/helpers";
 import { logCommunityActivity } from "./lib/community";
 import {
   buildCallTwiml,
@@ -194,7 +201,13 @@ export const setAutomatedCallConsent = mutation({
 export const callStatusForRequest = query({
   args: { requestId: v.id("bloodRequests") },
   handler: async (ctx, args) => {
-    const user = await requireStaff(ctx);
+    // Read by a subscription, so an unauthorized viewer gets an empty result
+    // instead of a thrown error that would break the whole request page.
+    const user = await optionalUser(ctx);
+    if (!user || user.suspended) return { allowed: false as const, calls: [], summary: null };
+    if (!hasAnyRole(user, STAFF_ROLES)) {
+      return { allowed: false as const, calls: [], summary: null };
+    }
     const rows = await ctx.db
       .query("donorCallLogs")
       .withIndex("by_request", (q) => q.eq("requestId", args.requestId))

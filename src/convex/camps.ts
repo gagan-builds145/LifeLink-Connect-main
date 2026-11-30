@@ -5,7 +5,7 @@ import {
   getDonorProfile,
   notifyUser,
   requireOrganization,
-  requireRedCross,
+  requireRole,
   requireStaff,
   requireText,
   requireUser,
@@ -97,7 +97,9 @@ export const createCamp = mutation({
     organizer: v.string(),
   },
   handler: async (ctx, args) => {
-    const user = await requireRedCross(ctx);
+    // Blood banks run their own camps, so the facility role is accepted here
+    // alongside Red Cross oversight. The organization type is still enforced.
+    const user = await requireRole(ctx, ["red_cross", "blood_bank", "admin"]);
     const org = await requireOrganization(ctx, user, ["red_cross", "blood_bank"]);
     const date = new Date(args.date);
     if (Number.isNaN(date.getTime())) throw new Error("Camp date is invalid.");
@@ -141,7 +143,7 @@ export const createCamp = mutation({
 export const updateCampStatus = mutation({
   args: { campId: v.id("bloodCamps"), status: campStatusValidator },
   handler: async (ctx, args) => {
-    const user = await requireRedCross(ctx);
+    const user = await requireRole(ctx, ["red_cross", "blood_bank", "admin"]);
     const org = await requireOrganization(ctx, user, ["red_cross", "blood_bank"]);
     const camp = await ctx.db.get(args.campId);
     if (!camp || camp.organizationId !== org._id) {
@@ -290,7 +292,7 @@ export const recordCampDonation = mutation({
     overrideInterval: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
-    const user = await requireRedCross(ctx);
+    const user = await requireRole(ctx, ["red_cross", "blood_bank", "admin"]);
     const org = await requireOrganization(ctx, user, ["red_cross", "blood_bank"]);
     const camp = await ctx.db.get(args.campId);
     if (!camp || camp.organizationId !== org._id) {

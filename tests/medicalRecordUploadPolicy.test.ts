@@ -463,3 +463,52 @@ describe("medical records: donor consent based viewing still works", () => {
     ).rejects.toThrow(/expired or been revoked/i);
   });
 });
+
+describe("medical records: a missing consent is a state, not a crash", () => {
+  test("without consent a hospital sees only its own uploads and the read never throws", async () => {
+    const t = convexTest(schema, modules);
+    await seedDonor(t);
+    const uploader = await seedActor(t, {
+      role: "hospital",
+      orgType: "hospital",
+      orgStatus: "verified",
+    });
+    const other = await seedActor(t, {
+      role: "hospital",
+      orgType: "hospital",
+      orgStatus: "verified",
+    });
+    const { result } = await uploadAs(t, uploader.userId);
+
+    // The hospital that uploaded the document can always read its own upload,
+    // even before any donor consent exists. This query is a subscription in the
+    // hospital workspace, so it must resolve instead of rejecting.
+    const asUploader = t.withIdentity({ subject: String(uploader.userId) });
+    const own = await asUploader.query(api.medicalRecords.donorMedicalRecordsForHospital, {
+      lifeLinkId: "LL-D-7001",
+    });
+    expect(own.consentGranted).toBe(false);
+    expect(own.records.map((r) => r._id)).toEqual([result.documentId]);
+
+    // A different hospital gets nothing from the first hospital's records.
+    const asOther = t.withIdentity({ subject: String(other.userId) });
+    const hidden = await asOther.query(api.medicalRecords.donorMedicalRecordsForHospital, {
+      lifeLinkId: "LL-D-7001",
+    });
+    expect(hidden.consentGranted).toBe(false);
+    expect(hidden.records).toHaveLength(0);
+
+    // Once the donor grants consent, the other hospital reads the record.
+    const asDonor = t.withIdentity({ subject: String((await t.run((ctx) => ctx.db.query("donorProfiles").first()))!.userId) });
+    await asDonor.mutation(api.medicalRecords.grantHospitalMedicalConsent, {
+      hospitalOrgId: other.organizationId!,
+      scope: "all_records",
+      expiresInDays: 30,
+    });
+    const shared = await asOther.query(api.medicalRecords.donorMedicalRecordsForHospital, {
+      lifeLinkId: "LL-D-7001",
+    });
+    expect(shared.consentGranted).toBe(true);
+    expect(shared.records.map((r) => r._id)).toEqual([result.documentId]);
+  });
+});

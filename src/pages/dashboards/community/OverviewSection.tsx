@@ -23,7 +23,6 @@ import {
   HeartHandshake,
   HeartPulse,
   MapPin,
-  Plus,
   Sparkles,
   UserRound,
   Loader2,
@@ -102,12 +101,8 @@ export function OverviewSection({ onNavigate }: { onNavigate: (section: SectionK
             </div>
           </div>
           <div className="flex flex-col gap-2 sm:flex-row lg:flex-col">
-            <Button
-              className="gap-2 bg-primary text-primary-foreground hover:bg-primary/90"
-              onClick={() => onNavigate("request")}
-            >
-              <Plus className="size-4" /> New blood request
-            </Button>
+            {/* No "New blood request" action here: blood requests are created from a
+                verified hospital workspace, never from a donor/community account. */}
             <Button
               asChild
               variant="outline"
@@ -334,14 +329,9 @@ export function OverviewSection({ onNavigate }: { onNavigate: (section: SectionK
                 <ClipboardList className="size-5 text-muted-foreground/60" />
                 <p className="mt-2 text-[12px] font-semibold">No blood requests yet</p>
                 <p className="mt-1 max-w-xs text-[11px] leading-5 text-muted-foreground">
-                  Create a request and its verification, allocation and receipt steps will
-                  appear here.
+                  A request raised from a verified hospital workspace appears here with its
+                  verification, allocation and receipt steps.
                 </p>
-                {requestor ? (
-                  <Button size="sm" className="mt-3 gap-1.5" onClick={() => onNavigate("request")}>
-                    <Plus className="size-3.5" /> Create a request
-                  </Button>
-                ) : null}
               </div>
             )}
           </div>

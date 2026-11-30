@@ -439,9 +439,12 @@ export default function RequestDetail() {
           </div>
 
           <aside className="space-y-4">
-            {full && <MatchingPanel requestId={request._id} />}
+            {/* Matching and donor-calling are staff-only server queries. A legacy
+                requestor account still owns its old requests (so it gets the full
+                view), but must not mount panels whose queries reject it. */}
+            {full && (isRedCross || isHospital) && <MatchingPanel requestId={request._id} />}
 
-            {full && <DonorCallPanel requestId={request._id} />}
+            {full && (isRedCross || isHospital) && <DonorCallPanel requestId={request._id} />}
 
             {!full && detail.contactUnlocked && (
               <section className="rounded-2xl border border-teal-200 bg-teal-50/60 p-4">

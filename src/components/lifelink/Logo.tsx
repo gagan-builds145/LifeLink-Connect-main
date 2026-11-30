@@ -1,4 +1,5 @@
-import { LANDING_ROUTE } from "@/lib/home-routing";
+import { dashboardPathForRole, hasDashboardRole } from "@/lib/roles";
+import { useAuth } from "@/hooks/use-auth";
 import { cn } from "@/lib/utils";
 import { Link } from "react-router";
 
@@ -42,10 +43,14 @@ export function LifeLinkLogo({
   compact?: boolean;
   onDark?: boolean;
 }) {
+  const { isAuthenticated, user } = useAuth();
+  const destination =
+    isAuthenticated && hasDashboardRole(user?.role)
+      ? dashboardPathForRole(user?.role)
+      : "/";
   return (
     <Link
-      to={LANDING_ROUTE}
-      state={{ landing: true }}
+      to={destination}
       aria-label="LifeLink home"
       className={cn(
         "group inline-flex items-center gap-2.5 outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-2 rounded-lg",

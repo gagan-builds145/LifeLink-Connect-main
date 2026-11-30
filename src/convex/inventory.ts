@@ -283,7 +283,7 @@ export const inboundStockAlerts = query({
 export const offerStockHelp = mutation({
   args: { alertId: v.id("stockAlerts") },
   handler: async (ctx, args) => {
-    const user = await requireRole(ctx, ["hospital", "red_cross", "admin"]);
+    const user = await requireRole(ctx, ["hospital", "red_cross", "blood_bank", "admin"]);
     const org = await requireOrganization(ctx, user);
     const alert = await ctx.db.get(args.alertId);
     if (!alert) throw safeError("That network request could not be found.");
@@ -335,9 +335,9 @@ export const addStock = mutation({
     lowStockThreshold: v.number(),
   },
   handler: async (ctx, args) => {
-    // Hospitals record their own storage so a shortfall can be detected before
-    // the ward runs out, not only at Red Cross branches.
-    const user = await requireRole(ctx, ["red_cross", "hospital", "admin"]);
+    // Blood banks and hospitals record their own storage so a shortfall can be
+    // detected before the ward runs out, not only at Red Cross branches.
+    const user = await requireRole(ctx, ["red_cross", "hospital", "blood_bank", "admin"]);
     const org = await requireOrganization(ctx, user, ["red_cross", "blood_bank", "hospital"]);
     const units = requireUnits(args.unitsAvailable);
     if (!Number.isFinite(args.lowStockThreshold) || args.lowStockThreshold < 0) {
@@ -403,7 +403,7 @@ export const updateStock = mutation({
     note: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const user = await requireRole(ctx, ["red_cross", "hospital", "admin"]);
+    const user = await requireRole(ctx, ["red_cross", "hospital", "blood_bank", "admin"]);
     const item = await ctx.db.get(args.inventoryId);
     if (!item) {
       throw safeError("Inventory batch not found.");
@@ -481,7 +481,7 @@ export const recordMovement = mutation({
     note: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const user = await requireRole(ctx, ["red_cross", "hospital", "admin"]);
+    const user = await requireRole(ctx, ["red_cross", "hospital", "blood_bank", "admin"]);
     const item = await ctx.db.get(args.inventoryId);
     if (!item) {
       throw safeError("Inventory batch not found.");

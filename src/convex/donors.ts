@@ -54,7 +54,9 @@ export const directory = query({
     availableOnly: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
-    const user = await requireRole(ctx, ["red_cross", "admin"]);
+    // Blood banks keep donor records for donations and camps, so they read the
+    // same directory their own dashboard shows.
+    const user = await requireRole(ctx, ["red_cross", "blood_bank", "admin"]);
     const rows = await ctx.db.query("donorProfiles").collect();
     return rows
       .filter((d) => (args.bloodGroup ? d.bloodGroup === args.bloodGroup : true))
@@ -94,7 +96,7 @@ export const recordDonation = mutation({
     overrideInterval: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
-    const user = await requireRole(ctx, ["red_cross", "hospital", "admin"]);
+    const user = await requireRole(ctx, ["red_cross", "hospital", "blood_bank", "admin"]);
     const org = await requireOrganization(ctx, user, ["red_cross", "hospital", "blood_bank"]);
     const donor = await ctx.db.get(args.donorProfileId);
     if (!donor) throw new Error("Donor profile not found.");

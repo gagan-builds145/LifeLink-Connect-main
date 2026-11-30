@@ -288,10 +288,15 @@ export const donorMedicalRecordsForHospital = query({
       .filter((q) => q.eq(q.field("hospitalOrgId"), orgId))
       .filter((q) => q.eq(q.field("scope"), "all_records"))
       .first();
-    if (!allConsent || allConsent.revokedAt != null || allConsent.expiresAt <= now) {
-      throw safeError("You do not have permission to view this donor's medical records.");
-    }
+    const consentGranted =
+      allConsent != null && allConsent.revokedAt == null && allConsent.expiresAt > now;
 
+    // A missing or expired consent is a normal state, not an error: throwing here
+    // would surface as a runtime error in the hospital workspace right after a
+    // successful donor search. Without consent this hospital still sees the
+    // records it uploaded itself (the cross-hospital access panel documents
+    // that), but nothing from other institutions.
+    //
     // Search access is durably logged via recordMedicalAccess (a mutation) that
     // the UI calls after this query returns. We return the ids needed to do so.
     const records = await ctx.db
@@ -304,9 +309,18 @@ export const donorMedicalRecordsForHospital = query({
     const userById = new Map(users.map((u) => [u._id, u]));
     const orgs = await ctx.db.query("organizations").collect();
     const orgById = new Map(orgs.map((o) => [o._id, o]));
+    const uploaderOrgIdOf = (r: Doc<"documentMetadata">) => {
+      const uploader = r.uploadedByUserId ? userById.get(r.uploadedByUserId) : null;
+      return uploader?.organizationId ?? null;
+    };
+    const visibleRecords = consentGranted
+      ? records
+      : records.filter((r) => uploaderOrgIdOf(r) === orgId);
 
     return {
       lifeLinkId: entry.lifeLinkId,
+      consentGranted,
+      consentExpiresAt: consentGranted ? allConsent!.expiresAt : null,
       donor: {
         _id: donor._id,
         donorId: donor.donorId,
@@ -315,12 +329,12 @@ export const donorMedicalRecordsForHospital = query({
         bloodGroup: donor.bloodGroup,
         city: donor.city,
       },
-      records: records
+      records: visibleRecords
         .sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0))
         .map((r) => {
-          const uploaderUser = r.uploadedByUserId ? userById.get(r.uploadedByUserId) : null;
-          const uploaderOrgId = uploaderUser?.organizationId;
-          const uploaderOrg = uploaderOrgId ? orgById.get(uploaderOrgId) : null;
+          const uploaderOrg = uploaderOrgIdOf(r)
+            ? orgById.get(uploaderOrgIdOf(r)!) ?? null
+            : null;
           return {
             _id: r._id,
             documentId: r._id,

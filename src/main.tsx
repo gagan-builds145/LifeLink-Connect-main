@@ -60,14 +60,10 @@ function HomeRoute() {
     role: user?.role,
     authInProgress: isAuthInProgress(),
   });
-  // The app icon links here with an explicit landing intent, so a signed-in
-  // visitor who asks for the public page gets it instead of being redirected
-  // back to the dashboard they just left.
-  const wantsLanding =
-    (location.state as { landing?: boolean } | null)?.landing === true;
-
+  // The public landing page is for signed-out visitors only: a signed-in
+  // visitor is always sent to their own workspace, even via the app icon.
   if (decision.type === "loading") return <RouteLoading />;
-  if (wantsLanding || decision.type === "landing") return <Landing />;
+  if (decision.type === "landing") return <Landing />;
   return <Navigate to={decision.to} replace />;
 }
 
@@ -403,12 +399,13 @@ createRoot(document.getElementById("root")!).render(
                     title="Sign in to book an ambulance"
                     description="Donors, guardians, hospitals and blood banks can book and track an ambulance from one shared dispatch system."
                   >
-                    {/* Admin is deliberately excluded: oversight only. */}
+                    {/* Admin is deliberately excluded: oversight only. The retired
+                        requestor role is excluded too: the booking queries reject it,
+                        so the page must not mount for it. */}
                     <RequireRole
                       roles={[
                         "community",
                         "donor",
-                        "requestor",
                         "hospital",
                         "blood_bank",
                         "guardian",

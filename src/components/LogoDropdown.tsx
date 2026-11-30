@@ -11,6 +11,7 @@ import {
 import logo from "@/assets/logo.svg";
 import { useAuth } from "@/hooks/use-auth";
 import { resolveLogoHref } from "@/lib/home-routing";
+import { isAuthInProgress } from "@/lib/auth-progress";
 import { Home, LogOut } from "lucide-react";
 import { useNavigate } from "react-router";
 import { LogoutDialog, useLogoutConfirmation } from "./lifelink/LogoutConfirmation";
@@ -19,7 +20,11 @@ export function LogoDropdown() {
   const { isAuthenticated, user } = useAuth();
   const logout = useLogoutConfirmation();
   const navigate = useNavigate();
-  const homeHref = resolveLogoHref({ isAuthenticated, role: user?.role });
+  const homeHref = resolveLogoHref({
+    isAuthenticated,
+    role: user?.role,
+    authInProgress: isAuthInProgress(),
+  });
 
   const handleGoHome = () => {
     navigate(homeHref);

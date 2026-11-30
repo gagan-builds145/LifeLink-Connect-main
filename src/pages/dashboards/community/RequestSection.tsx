@@ -77,7 +77,6 @@ import type { SectionKey } from "../CommunityDashboard";
 
 type RequestRow = FunctionReturnType<typeof api.requests.mine>[number];
 type RequestorProfile = NonNullable<FunctionReturnType<typeof api.profiles.me>>["requestor"];
-type User = { name: string | null; email: string | null; city: string | null };
 
 const ACTIVE_STATUSES = ["pending", "under_verification", "approved", "dispatched", "partially_fulfilled"];
 
@@ -89,11 +88,9 @@ function toLocalInput(ms: number) {
 
 export function RequestSection({
   requestor,
-  user,
   onNavigate,
 }: {
   requestor: RequestorProfile;
-  user: User;
   onNavigate: (section: SectionKey) => void;
 }) {
   const [tab, setTab] = useState<"requests">("requests");

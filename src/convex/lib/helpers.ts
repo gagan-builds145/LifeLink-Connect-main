@@ -13,8 +13,10 @@ export const APP_ROLES = [
   "admin",
   "community",
   "donor",
+  // Deprecated legacy value: retained for historical records only.
   "requestor",
   "red_cross",
+  "blood_bank",
   "hospital",
   "guardian",
   "drone_ops",
@@ -80,14 +82,39 @@ export async function requireRole(ctx: Ctx, roles: AppRole[]): Promise<AppUser> 
   return user;
 }
 
-export const STAFF_ROLES: AppRole[] = ["red_cross", "hospital", "admin"];
+export const STAFF_ROLES: AppRole[] = [
+  "red_cross",
+  "blood_bank",
+  "hospital",
+  "admin",
+];
 
 export async function requireStaff(ctx: Ctx): Promise<AppUser> {
   return await requireRole(ctx, STAFF_ROLES);
 }
 
+/** Red Cross network oversight (verification, approvals). */
 export async function requireRedCross(ctx: Ctx): Promise<AppUser> {
   return await requireRole(ctx, ["red_cross", "admin"]);
+}
+
+/**
+ * A Blood Bank facility account.
+ *
+ * `red_cross` is accepted only while the account is still attached to a
+ * verified `blood_bank` organization, which is the pre-split shape. The
+ * migration moves those accounts to the `blood_bank` role; this branch only
+ * keeps them working until it has run.
+ */
+export async function requireBloodBank(ctx: Ctx): Promise<AppUser> {
+  const user = await requireUser(ctx);
+  const role = roleOf(user);
+  if (role === "blood_bank") return user;
+  if (role === "red_cross" && user.organizationId) {
+    const org = await ctx.db.get(user.organizationId);
+    if (org?.type === "blood_bank" && org.status === "verified") return user;
+  }
+  throw new Error("Only verified Blood Bank staff can perform this action.");
 }
 
 export const DRONE_ROLES: AppRole[] = ["drone_ops", "admin"];

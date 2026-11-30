@@ -125,7 +125,7 @@ async function assertRequestScope(
   const request = await ctx.db.get(requestId);
   if (!request) throw new Error("Request not found.");
   if (roleOf(actor) !== "admin" && actor.organizationId !== request.hospitalOrgId) {
-    throw new Error("Only the requesting hospital can escalate this request to donors.");
+    throw new Error("Only the requesting institution can escalate this request to donors.");
   }
   if (!OPEN_STATUSES.has(request.status)) {
     throw new Error("This request is closed; donor invitations cannot be sent.");
@@ -140,7 +140,7 @@ async function assertRequestScope(
   const org = request.hospitalOrgId
     ? await ctx.db.get(request.hospitalOrgId)
     : null;
-  if (!org) throw new Error("The requesting hospital record could not be found.");
+  if (!org) throw new Error("The requesting institution record could not be found.");
   return {
     actor,
     request,
@@ -686,7 +686,7 @@ export const escalateForRequest = internalAction({
       fallbackReason = "ML_SERVICE_URL is not configured; invitations were ranked by distance only.";
     }
 
-    return await ctx.runMutation(
+    const result = await ctx.runMutation(
       internal.donorPrediction.commitDonorEscalation,
       {
         requestId: args.requestId,
@@ -698,5 +698,21 @@ export const escalateForRequest = internalAction({
         fallbackReason,
       },
     );
+
+    // Automated calls are queued only after the invitations exist, and only for
+    // donors with explicit automated-call consent. Dispatch is best-effort: a
+    // missing voice provider or website URL suppresses the call and is recorded,
+    // it never blocks or reverses the invitations.
+    if (result.invited > 0) {
+      try {
+        await ctx.runAction(internal.donorCalls.drainQueue, {
+          requestId: args.requestId,
+        });
+      } catch {
+        // The cron retries queued calls; invitation delivery already succeeded.
+      }
+    }
+
+    return result;
   },
 });

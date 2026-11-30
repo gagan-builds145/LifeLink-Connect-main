@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -54,22 +54,14 @@ export function IncomingRequestPopup({
   const [acknowledgedId, setAcknowledgedId] = useState<Id<"ambulanceBookings"> | null>(
     null,
   );
-  const [seenOnce, setSeenOnce] = useState(false);
-
-  const [hasMounted, setHasMounted] = useState(false);
+  // A booking that is already present on mount counts as seen, so the floating
+  // "N incoming requests" pill stays hidden while the full popup is showing.
+  // This is derived from the first render rather than set from an effect, which
+  // avoids a cascading render pass and keeps the same visible behaviour.
+  const [seenOnce, setSeenOnce] = useState(() => Boolean(booking));
 
   // Track dismissal with state for render correctness
   const [dismissed, setDismissed] = useState(false);
-
-  // Mark the component as mounted and record the first-seen booking id
-  // after the initial render to avoid flash/read-on-render issues.
-  useEffect(() => {
-    if (hasMounted) return;
-    setHasMounted(true);
-    if (booking) {
-      setSeenOnce(true);
-    }
-  }, [booking?.id]);
 
   // Read from state for the suppress check.
   const shouldSuppressPopup =

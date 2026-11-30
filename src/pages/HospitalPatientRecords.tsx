@@ -24,10 +24,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { EmptyState } from "@/components/lifelink/ui-bits";
 import { BloodGroupChip } from "@/components/lifelink/ui-bits";
-import { useAuth } from "@/hooks/use-auth";
 import { friendlyError } from "@/lib/utils";
 import {
-  Building2,
   Calendar,
   CheckCircle2,
   Copy,
@@ -43,6 +41,7 @@ import {
   User,
   X,
 } from "lucide-react";
+import { useAction } from "convex/react";
 import { useCallback, useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -95,15 +94,6 @@ function prettySize(bytes: number) {
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
-function formatDateTime(ms: number) {
-  return new Date(ms).toLocaleString(undefined, {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
 
 interface UploadedFileState {
   file: File;
@@ -114,7 +104,6 @@ interface UploadedFileState {
 }
 
 export default function HospitalPatientRecords() {
-  const { user } = useAuth();
   const me = useQuery(api.profiles.me);
   const org = me?.organization;
 
@@ -148,8 +137,6 @@ export default function HospitalPatientRecords() {
   // Mutations
   const uploadRecord = useMutation(api.medicalRecords.uploadDonorMedicalRecord);
   const getUrl = useMutation(api.medicalRecords.getMedicalRecordUrl);
-  const grantConsent = useMutation(api.medicalRecords.grantHospitalMedicalConsent);
-  const revokeConsent = useMutation(api.medicalRecords.revokeMedicalConsent);
   const recordAccess = useMutation(api.medicalRecords.recordMedicalAccess);
   const generateUploadUrl = useMutation(api.documents.generateUploadUrl);
 
@@ -218,6 +205,8 @@ export default function HospitalPatientRecords() {
     }
   };
 
+  const scanDocument = useAction(api.scan.scanDocument);
+
   const handleUpload = async () => {
     if (!currentDonorId) return;
     if (!uploadTitle.trim()) {
@@ -231,7 +220,7 @@ export default function HospitalPatientRecords() {
     setUploadBusy(true);
     setUploadError(null);
     try {
-      await uploadRecord({
+      const record = await uploadRecord({
         lifeLinkId: currentDonorId,
         title: uploadTitle.trim(),
         documentKind: uploadKind,
@@ -243,9 +232,33 @@ export default function HospitalPatientRecords() {
         contentType: uploadedFile.contentType,
         size: uploadedFile.fileSize,
       });
-      toast.success("Medical record uploaded", {
-        description: "Queued for malware scanning. Available once cleared.",
-      });
+      // Scan the documentMetadata row that uploadRecord just created. Passing the
+      // storageId here would make getScanContext find nothing and the scan would
+      // never run. A thrown error means the scan failed and the document is
+      // quarantined with scanStatus "error".
+      let scanStatus: "clean" | "infected" | "error";
+      try {
+        const scanResult = await scanDocument({ documentId: record.documentId });
+        scanStatus = scanResult.status;
+      } catch (scanErr) {
+        scanStatus = "error";
+        toast.warning("Scan could not complete", {
+          description: scanErr instanceof Error ? scanErr.message : "Scan failed.",
+        });
+      }
+      if (scanStatus === "clean") {
+        toast.success("Medical record uploaded", {
+          description: "Scanned clean and available for review.",
+        });
+      } else if (scanStatus === "infected") {
+        toast.error("Medical record quarantined", {
+          description: "Malware was detected. The file cannot be reviewed or downloaded.",
+        });
+      } else {
+        toast.error("Medical record quarantined", {
+          description: "The scan did not succeed, so the file is blocked until it is rescanned.",
+        });
+      }
       setUploadTitle("");
       setUploadKind("other_medical");
       setUploadDate("");
@@ -267,11 +280,9 @@ export default function HospitalPatientRecords() {
       if (url) window.open(url, "_blank", "noopener");
       if (recordsResult?._accessLogHint) {
         await recordAccess({
-          actorUserId: recordsResult._accessLogHint.actorUserId,
-          actorRole: recordsResult._accessLogHint.actorRole,
-          hospitalOrgId: recordsResult._accessLogHint.hospitalOrgId,
+          // The actor, role and organization are derived server-side from the
+          // session; only the subject donor and the record are sent.
           donorUserId: recordsResult._accessLogHint.donorUserId,
-          donorProfileId: recordsResult._accessLogHint.donorProfileId,
           action: "view",
           recordId: documentId,
           detail: `Viewed document ${documentId}`,

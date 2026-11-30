@@ -2,7 +2,6 @@ import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import type { FunctionReturnType } from "convex/server";
 import { EmptyState } from "@/components/lifelink/ui-bits";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { useMutation, useQuery } from "convex/react";
 import {
@@ -16,11 +15,10 @@ import {
   Loader2,
   ShieldCheck,
 } from "lucide-react";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 import { toast } from "sonner";
 
 type MedicalRecord = FunctionReturnType<typeof api.medicalRecords.myMedicalRecords>["records"][number];
-type MyMedicalRecordsResult = FunctionReturnType<typeof api.medicalRecords.myMedicalRecords>;
 
 function prettySize(bytes: number) {
   if (bytes < 1024) return `${bytes} B`;
@@ -76,7 +74,6 @@ export function DonorMedicalRecordsSection({ lifeLinkId }: DonorMedicalRecordsSe
 
 
   const [downloadingId, setDownloadingId] = useState<Id<"documentMetadata"> | null>(null);
-  const fileInputRef = useRef<HTMLAnchorElement>(null);
 
   const handleView = useCallback(async (record: MedicalRecord) => {
     if (!record.canDownload) {

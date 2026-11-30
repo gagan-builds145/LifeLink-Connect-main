@@ -34,8 +34,10 @@ export function SettingsSection({ me, onNavigate }: { me: Me; onNavigate: (secti
   const logout = useLogoutConfirmation();
   const donor = me.donor;
   const consent = useQuery(api.donorFallback.myConsent);
+  const callPreferences = useQuery(api.donorCalls.myAutomatedCallPreferences);
   const updateDonor = useMutation(api.profiles.updateDonorProfile);
   const setLocationConsent = useMutation(api.donorFallback.setLocationConsent);
+  const setCallConsent = useMutation(api.donorCalls.setAutomatedCallConsent);
   const markAllRead = useMutation(api.notifications.markAllRead);
   const unread = useQuery(api.notifications.unreadCount) ?? 0;
   const [busy, setBusy] = useState<string | null>(null);
@@ -61,6 +63,22 @@ export function SettingsSection({ me, onNavigate }: { me: Me; onNavigate: (secti
       toast.success(value ? "Location sharing enabled for 24 hours" : "Location sharing revoked");
     } catch (error) {
       toast.error("Could not update consent", { description: friendlyError(error) });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const toggleAutomatedCalls = async (value: boolean) => {
+    setBusy("calls");
+    try {
+      await setCallConsent({ consent: value });
+      toast.success(
+        value
+          ? "Automated donation calls enabled"
+          : "Automated donation calls disabled — you will not be called",
+      );
+    } catch (error) {
+      toast.error("Could not update call consent", { description: friendlyError(error) });
     } finally {
       setBusy(null);
     }
@@ -238,9 +256,28 @@ export function SettingsSection({ me, onNavigate }: { me: Me; onNavigate: (secti
                   aria-label="Temporarily share location for donor invitations"
                 />
               </div>
+              <div className="flex items-center justify-between gap-4 rounded-xl border border-border bg-muted/25 p-3">
+                <div>
+                  <p className="text-[11.5px] font-semibold">Automated donation calls</p>
+                  <p className="text-[10px] leading-4 text-muted-foreground">
+                    {callPreferences?.consent
+                      ? "A verified hospital or blood bank may call you about an urgent request. You accept or decline on this website."
+                      : callPreferences?.optedOutAt
+                        ? "Off — you have opted out and will not be called."
+                        : "Off — you will not receive automated calls."}
+                  </p>
+                </div>
+                <Switch
+                  checked={callPreferences?.consent ?? false}
+                  disabled={busy === "calls" || callPreferences === undefined}
+                  onCheckedChange={(value) => void toggleAutomatedCalls(value)}
+                  aria-label="Consent to automated blood donation request calls"
+                />
+              </div>
               <p className="text-[10px] leading-5 text-muted-foreground">
                 Availability is managed in Donate blood. Consent expires automatically and can
-                be revoked at any time.
+                be revoked at any time. Automated calls respect quiet hours, retry limits and
+                your opt-out.
               </p>
             </div>
           ) : (

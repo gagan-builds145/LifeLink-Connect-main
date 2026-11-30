@@ -63,7 +63,10 @@ export function useSound(): UseSoundReturn {
       // Only set src after creation so the preload logic is consistent.
       audio.src = src;
     } catch {
-      setState("blocked");
+      // Report the failure after the effect body finishes. Calling setState
+      // synchronously inside an effect triggers a cascading render pass; the
+      // visible behaviour (a blocked audio element) is unchanged.
+      queueMicrotask(() => setState("blocked"));
     }
   }, []);
 

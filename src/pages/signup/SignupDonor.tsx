@@ -32,7 +32,8 @@ function dobLimits() {
 }
 
 export default function SignupDonor() {
-  const { user } = useAuth();
+  const { isAuthenticated, user } = useAuth();
+  const isSignUpMode = !isAuthenticated;
   const navigate = useNavigate();
   const register = useMutation(api.profiles.registerDonor);
   const limits = dobLimits();
@@ -52,6 +53,9 @@ export default function SignupDonor() {
     preferredCenter: "",
     available: true,
     shareContact: true,
+    // Password fields
+    password: "",
+    passwordConfirm: "",
   });
 
   const set = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) =>
@@ -59,8 +63,107 @@ export default function SignupDonor() {
 
   const guidance = donationGuidance(form.lastDonationDate || null);
 
+  // Compute password error message for sign-up mode
+  let passwordError: string | undefined;
+  if (isSignUpMode) {
+    if (form.password && form.password.length < 12) {
+      passwordError = "Password must be at least 12 characters.";
+    } else if (form.password && form.password.length > 128) {
+      passwordError = "Password must be at most 128 characters.";
+    } else if (form.password && form.password !== form.passwordConfirm) {
+      passwordError = "Passwords do not match.";
+    }
+  }
+
+  // Pre-compute display texts to avoid template literals in JSX
+  let emailDisplayValue: string;
+  if (isSignUpMode) {
+    emailDisplayValue = "Email + password setup";
+  } else if (user?.email) {
+    emailDisplayValue = "Your verified email is " + user.email + ".";
+  } else {
+    emailDisplayValue = "Your verified account is active.";
+  }
+
+  let passwordDisplayValue: string;
+  if (isSignUpMode) {
+    passwordDisplayValue =
+      "Create a password to secure your account. You can sign in with your password or a 6-digit code sent to your email. Passwords must be 12–128 characters, with confirmation.";
+  } else {
+    passwordDisplayValue =
+      "Your verified email is " + (user?.email ?? "") + ". No password is stored. Add a password from your account settings later if needed.";
+  }
+
+  const onSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setError(null);
+
+    if (!consent) {
+      setError("Confirm the donor declaration to continue.");
+      return;
+    }
+    if (!form.dateOfBirth) {
+      setError("Enter your date of birth.");
+      return;
+    }
+    if (!/^\+?\d{10,15}$/.test(form.phone.replace(/[\s()-]/g, ""))) {
+      setError("Enter a valid phone number (10–15 digits).");
+      return;
+    }
+    if (form.address.trim().length < 5) {
+      setError("Enter your address or locality (at least 5 characters).");
+      return;
+    }
+    // Validate password in sign-up mode
+    if (isSignUpMode) {
+      if (!form.password) {
+        setError("Enter a password.");
+        return;
+      }
+      if (form.password.length < 12) {
+        setError("Password must be at least 12 characters.");
+        return;
+      }
+      if (form.password.length > 128) {
+        setError("Password must be at most 128 characters.");
+        return;
+      }
+      if (form.password !== form.passwordConfirm) {
+        setError("Passwords do not match.");
+        return;
+      }
+    }
+
+    setBusy(true);
+    try {
+      const result = await register({
+        fullName: form.fullName,
+        bloodGroup: form.bloodGroup as (typeof BLOOD_GROUPS)[number],
+        dateOfBirth: form.dateOfBirth,
+        gender: form.gender || undefined,
+        phone: form.phone,
+        address: form.address,
+        city: form.city,
+        area: form.area.trim() || undefined,
+        preferredCenter: form.preferredCenter.trim() || undefined,
+        lastDonationDate: form.lastDonationDate || undefined,
+        available: form.available,
+        shareContact: form.shareContact,
+        consent: true,
+      });
+      toast.success(`Donor profile created · ${result.donorId}`, {
+        description: "Your donor profile now shares one verified account with requestor access.",
+      });
+      navigate("/community/dashboard", { replace: true });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Registration failed.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
-    <    SignupFrame
+    <SignupFrame
       eyebrow="Donor registration"
       title="Create your donor profile"
       description="Add a donor profile to your verified community account. A unique donor ID is generated on the server, and you control availability and contact sharing."
@@ -72,13 +175,13 @@ export default function SignupDonor() {
       <div className="mb-4 rounded-xl border border-teal-200 bg-teal-50/70 p-3 text-[11px] leading-5 text-teal-900">
         <span className="flex items-center gap-1.5 font-bold">
           <ShieldCheck className="size-3.5" />
-          Email verified · passwordless
+          {emailDisplayValue}
         </span>
         <p className="mt-1 text-teal-800/80">
-          {user?.email
-            ? `Your verified email is ${user.email}. `
-            : "Your verified account is active. "}
-          No password is stored. Add an email from your account settings later if needed.
+          {passwordDisplayValue}
+          {isSignUpMode && passwordError ? (
+            <span className="text-destructive text-[10px] mt-1">{passwordError}</span>
+          ) : ""}
         </p>
       </div>
 
@@ -92,67 +195,43 @@ export default function SignupDonor() {
       <form
         className="space-y-4"
         noValidate
-        onSubmit={async (event) => {
-          event.preventDefault();
-          setError(null);
-          if (!consent) {
-            setError("Confirm the donor declaration to continue.");
-            return;
-          }
-          if (!form.dateOfBirth) {
-            setError("Enter your date of birth.");
-            return;
-          }
-          if (!/^\+?\d{10,15}$/.test(form.phone.replace(/[\s()-]/g, ""))) {
-            setError("Enter a valid phone number (10–15 digits).");
-            return;
-          }
-          if (form.address.trim().length < 5) {
-            setError("Enter your address or locality (at least 5 characters).");
-            return;
-          }
-          setBusy(true);
-          try {
-            const result = await register({
-              fullName: form.fullName,
-              bloodGroup: form.bloodGroup as (typeof BLOOD_GROUPS)[number],
-              dateOfBirth: form.dateOfBirth,
-              gender: form.gender || undefined,
-              phone: form.phone,
-              address: form.address,
-              city: form.city,
-              area: form.area.trim() || undefined,
-              preferredCenter: form.preferredCenter.trim() || undefined,
-              lastDonationDate: form.lastDonationDate || undefined,
-              available: form.available,
-              shareContact: form.shareContact,
-              consent: true,
-            });
-            toast.success(`Donor profile created · ${result.donorId}`, {
-              description: "Your donor profile now shares one verified account with requestor access.",
-            });
-            navigate("/community/dashboard", { replace: true });
-          } catch (err) {
-            setError(err instanceof Error ? err.message : "Registration failed.");
-          } finally {
-            setBusy(false);
-          }
-        }}
+        onSubmit={onSubmit}
       >
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5 sm:col-span-2">
             <Label htmlFor="donor-name">Full name</Label>
-            <Input id="donor-name" value={form.fullName} onChange={(e) => set("fullName", e.target.value)} placeholder="As on your ID" required />
+            <Input
+              id="donor-name"
+              value={form.fullName}
+              onChange={(e) => set("fullName", e.target.value)}
+              placeholder="As on your ID"
+              required
+            />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="donor-dob">Date of birth</Label>
-            <Input id="donor-dob" type="date" min={limits.min} max={limits.max} value={form.dateOfBirth} onChange={(e) => set("dateOfBirth", e.target.value)} required />
-            <p className="text-[10px] text-muted-foreground">Registration is limited to ages 18–65; medical staff confirm eligibility.</p>
+            <Input
+              id="donor-dob"
+              type="date"
+              min={limits.min}
+              max={limits.max}
+              value={form.dateOfBirth}
+              onChange={(e) => set("dateOfBirth", e.target.value)}
+              required
+            />
+            <p className="text-[10px] text-muted-foreground">
+              Registration is limited to ages 18–65; medical staff confirm eligibility.
+            </p>
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="donor-gender">Gender (optional)</Label>
-            <Select value={form.gender} onValueChange={(v) => set("gender", v)}>
-              <SelectTrigger id="donor-gender" className="w-full"><SelectValue placeholder="Prefer not to say" /></SelectTrigger>
+            <Select
+              value={form.gender}
+              onValueChange={(v) => set("gender", v)}
+            >
+              <SelectTrigger id="donor-gender" className="w-full">
+                <SelectValue placeholder="Prefer not to say" />
+              </SelectTrigger>
               <SelectContent>
                 <SelectItem value="female">Female</SelectItem>
                 <SelectItem value="male">Male</SelectItem>
@@ -163,65 +242,150 @@ export default function SignupDonor() {
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="donor-phone">Phone</Label>
-            <Input id="donor-phone" type="tel" value={form.phone} onChange={(e) => set("phone", e.target.value)} placeholder="+91 98765 43210" required />
+            <Input
+              id="donor-phone"
+              type="tel"
+              value={form.phone}
+              onChange={(e) => set("phone", e.target.value)}
+              placeholder="+91 98765 43210"
+              required
+            />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="donor-blood">Blood group</Label>
-            <Select value={form.bloodGroup} onValueChange={(v) => set("bloodGroup", v)}>
-              <SelectTrigger id="donor-blood" className="w-full font-semibold"><SelectValue /></SelectTrigger>
+            <Select
+              value={form.bloodGroup}
+              onValueChange={(v) => set("bloodGroup", v)}
+            >
+              <SelectTrigger id="donor-blood" className="w-full font-semibold">
+                <SelectValue />
+              </SelectTrigger>
               <SelectContent>
-                {BLOOD_GROUPS.map((group) => <SelectItem key={group} value={group}>{group}</SelectItem>)}
+                {BLOOD_GROUPS.map((group) => (
+                  <SelectItem key={group} value={group}>{group}</SelectItem>
+                ))}
               </SelectContent>
             </Select>
-            <p className="text-[10px] text-muted-foreground">Blood group changes require staff verification.</p>
+            <p className="text-[10px] text-muted-foreground">
+              Blood group changes require staff verification.
+            </p>
           </div>
           <div className="space-y-1.5 sm:col-span-2">
             <Label htmlFor="donor-address">Address / locality</Label>
-            <Input id="donor-address" value={form.address} onChange={(e) => set("address", e.target.value)} placeholder="Building / street / area" required />
+            <Input
+              id="donor-address"
+              value={form.address}
+              onChange={(e) => set("address", e.target.value)}
+              placeholder="Building / street / area"
+              required
+            />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="donor-city">City</Label>
-            <Select value={form.city} onValueChange={(v) => set("city", v)}>
-              <SelectTrigger id="donor-city" className="w-full"><SelectValue /></SelectTrigger>
+            <Select
+              value={form.city}
+              onValueChange={(v) => set("city", v)}
+            >
+              <SelectTrigger id="donor-city" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
               <SelectContent>
-                {CITIES.map((city) => <SelectItem key={city} value={city}>{city}</SelectItem>)}
+                {CITIES.map((city) => (
+                  <SelectItem key={city} value={city}>{city}</SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="donor-area">Area (optional)</Label>
-            <Input id="donor-area" value={form.area} onChange={(e) => set("area", e.target.value)} placeholder="e.g. Kothrud" />
+            <Input
+              id="donor-area"
+              value={form.area}
+              onChange={(e) => set("area", e.target.value)}
+              placeholder="e.g. Kothrud"
+            />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="donor-center">Preferred donation center (optional)</Label>
-            <Input id="donor-center" value={form.preferredCenter} onChange={(e) => set("preferredCenter", e.target.value)} placeholder="Verified branch or blood bank" />
+            <Input
+              id="donor-center"
+              value={form.preferredCenter}
+              onChange={(e) => set("preferredCenter", e.target.value)}
+              placeholder="Verified branch or blood bank"
+            />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="donor-last">Last donation date (optional)</Label>
-            <Input id="donor-last" type="date" max={limits.today} value={form.lastDonationDate} onChange={(e) => set("lastDonationDate", e.target.value)} />
+            <Input
+              id="donor-last"
+              type="date"
+              max={limits.today}
+              value={form.lastDonationDate}
+              onChange={(e) => set("lastDonationDate", e.target.value)}
+            />
             <p className="text-[10px] text-muted-foreground">{guidance.label}.</p>
           </div>
         </div>
 
+        {/* Password fields shown only in sign-up mode */}
+        {isSignUpMode && (
+          <div className="rounded-xl border border-border bg-muted/25 p-4">
+            <Label htmlFor="donor-password">Password</Label>
+            <Input
+              id="donor-password"
+              type="password"
+              value={form.password}
+              onChange={(e) => set("password", e.target.value)}
+              placeholder="Enter password (12–128 characters)"
+              required
+            />
+            {form.password && form.password.length < 12 && (
+              <p className="text-[10px] text-destructive">Password must be at least 12 characters.</p>
+            )}
+            {form.password && form.password.length > 128 && (
+              <p className="text-[10px] text-destructive">Password must be at most 128 characters.</p>
+            )}
+            {form.password && form.password !== form.passwordConfirm && (
+              <p className="text-[10px] text-destructive">Passwords do not match.</p>
+            )}
+          </div>
+        )}
+
         <div className="space-y-3 rounded-xl border border-border bg-muted/25 p-3.5">
           <label className="flex cursor-pointer items-start gap-2.5">
-            <Checkbox checked={form.available} onCheckedChange={(v) => set("available", v === true)} className="mt-0.5" />
+            <Checkbox
+              checked={form.available}
+              onCheckedChange={(v) => set("available", v === true)}
+              className="mt-0.5"
+            />
             <span className="text-[11.5px] leading-5">
               <strong>Available for matching.</strong>{" "}
-              <span className="text-muted-foreground">You can change this at any time from your dashboard.</span>
+              <span className="text-muted-foreground">
+                You can change this at any time from your dashboard.
+              </span>
             </span>
           </label>
           <label className="flex cursor-pointer items-start gap-2.5">
-            <Checkbox checked={form.shareContact} onCheckedChange={(v) => set("shareContact", v === true)} className="mt-0.5" />
+            <Checkbox
+              checked={form.shareContact}
+              onCheckedChange={(v) => set("shareContact", v === true)}
+              className="mt-0.5"
+            />
             <span className="text-[11.5px] leading-5">
               <strong>Share my phone with authorized blood bank coordinators.</strong>{" "}
-              <span className="text-muted-foreground">Hospitals and the public never see it. Your full address is never public.</span>
+              <span className="text-muted-foreground">
+                Hospitals and the public never see it. Your full address is never public.
+              </span>
             </span>
           </label>
         </div>
 
         <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-primary/15 bg-primary/[0.035] p-3.5">
-          <Checkbox checked={consent} onCheckedChange={(v) => setConsent(v === true)} className="mt-0.5" />
+          <Checkbox
+            checked={consent}
+            onCheckedChange={(v) => setConsent(v === true)}
+            className="mt-0.5"
+          />
           <span className="text-[11px] leading-5 text-muted-foreground">
             I confirm the details are accurate and I am 18–65 years old. I understand
             that final donor eligibility, screening and donation decisions are made by

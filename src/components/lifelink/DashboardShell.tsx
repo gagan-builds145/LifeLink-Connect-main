@@ -21,13 +21,10 @@ import {
   Settings2,
   ShieldCheck,
   Sparkles,
-  Copy,
-  Check,
   type LucideIcon,
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { LifeLinkIdBadge } from "./LifeLinkIdBadge";
-import { toast } from "sonner";
 import { Link } from "react-router";
 import { LifeLinkLogo } from "./Logo";
 import { LogoutDialog, useLogoutConfirmation } from "./LogoutConfirmation";

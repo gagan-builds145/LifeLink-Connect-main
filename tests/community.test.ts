@@ -255,7 +255,7 @@ describe("unified community account", () => {
     expect(overview.role).toBe("community");
   });
 
-  test("a new user can activate both capabilities and keep one identity", async () => {
+  test("a new user registers as a donor and requestor activation is refused", async () => {
     const t = convexTest(schema, modules);
     const seeded = await seedCommunityUser(t, { email: "both.new@community.example" });
     const asUser = t.withIdentity({ subject: String(seeded.id) });
@@ -277,17 +277,21 @@ describe("unified community account", () => {
       shareContact: false,
       consent: true,
     });
-    await asUser.mutation(api.profiles.registerRequestor, {
-      fullName: "Community Member",
-      phone: "9876543210",
-      requestorType: "patient",
-      city: "Pune",
-      consent: true,
-    });
+
+    // Donor is donation-only: the requestor capability can no longer be added.
+    await expect(
+      asUser.mutation(api.profiles.registerRequestor, {
+        fullName: "Community Member",
+        phone: "9876543210",
+        requestorType: "patient",
+        city: "Pune",
+        consent: true,
+      }),
+    ).rejects.toThrow(/registration is closed/i);
 
     const me = await asUser.query(api.profiles.me, {});
     expect(me.donor?.bloodGroup).toBe("B+");
-    expect(me.requestor?.requestorType).toBe("patient");
+    expect(me.requestor).toBeNull();
     expect(me.user.role).toBe("community");
 
     const users = await t.run(async (ctx) => ctx.db.query("users").collect());
@@ -295,7 +299,7 @@ describe("unified community account", () => {
 
     const overview = await asUser.query(api.community.overview, {});
     expect(overview.donor).not.toBeNull();
-    expect(overview.requestor).not.toBeNull();
+    expect(overview.requestor).toBeNull();
   });
 
   test("donation and request history appear together in one activity feed", async () => {
@@ -781,6 +785,8 @@ describe("combined notifications and ownership", () => {
         createdAt: NOW,
       }),
     );
+    // Hospital staff cannot absorb a community profile: requestor activation is
+    // closed for everyone, staff included.
     await expect(
       t.withIdentity({ subject: String(hospitalUser) }).mutation(api.profiles.registerRequestor, {
         fullName: "Hospital Staff",
@@ -789,7 +795,7 @@ describe("combined notifications and ownership", () => {
         city: "Pune",
         consent: true,
       }),
-    ).rejects.toThrow(/staff/i);
+    ).rejects.toThrow(/registration is closed/i);
   });
 });
 

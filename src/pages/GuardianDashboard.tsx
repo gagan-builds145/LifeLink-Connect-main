@@ -449,6 +449,9 @@ export default function GuardianDashboard() {
       onProfile={() => setTab("overview")}
       accentIcon={Ambulance}
       quickLinks={[
+        // Guardians may book patient transport for their own account in addition
+        // to accepting bookings as a provider.
+        { label: "Book an ambulance", href: "/ambulance", icon: Navigation },
         { label: "Onboarding & documents", href: "/guardian/onboarding", icon: ShieldCheck },
         { label: "Public blood search", href: "/blood-search" },
       ]}

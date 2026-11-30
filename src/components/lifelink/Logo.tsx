@@ -1,5 +1,6 @@
 import { useAuth } from "@/hooks/use-auth";
 import { resolveLogoHref } from "@/lib/home-routing";
+import { isAuthInProgress } from "@/lib/auth-progress";
 import { cn } from "@/lib/utils";
 import { Link } from "react-router";
 
@@ -44,7 +45,11 @@ export function LifeLinkLogo({
   onDark?: boolean;
 }) {
   const { isAuthenticated, user } = useAuth();
-  const href = resolveLogoHref({ isAuthenticated, role: user?.role });
+  const href = resolveLogoHref({
+    isAuthenticated,
+    role: user?.role,
+    authInProgress: isAuthInProgress(),
+  });
   const signedInWithWorkspace = href !== "/";
 
   return (

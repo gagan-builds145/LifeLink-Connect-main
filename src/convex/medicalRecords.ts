@@ -30,26 +30,42 @@ function requireText(value: string, label: string, min = 2, max = DOC_TITLE_MAX)
 /** Public mutation for recording access events that originate from queries
  * (search and view), since queries cannot write to the database directly.
  * The UI calls this after fetching donor records or performing a search.
+ *
+ * The actor, their role and their organization are derived from the
+ * authenticated session. They are deliberately NOT accepted as arguments: a
+ * client-supplied actor id or role would let a caller forge the medical-record
+ * audit trail and attribute an access to another user or hospital.
  */
 export const recordMedicalAccess = mutation({
   args: {
-    actorUserId: v.id("users"),
-    actorRole: v.string(),
-    hospitalOrgId: v.optional(v.id("organizations")),
     donorUserId: v.id("users"),
-    donorProfileId: v.optional(v.id("donorProfiles")),
     action: v.union(v.literal("search"), v.literal("view")),
     recordId: v.optional(v.id("documentMetadata")),
     detail: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
+    const user = await requireRole(ctx, ["hospital", "red_cross", "admin"]);
+    const donor = await getDonorProfile(ctx, args.donorUserId);
+    if (!donor) throw safeError("That account is not a donor.");
+
+    // A medical record the caller is not allowed to read must not be loggable.
+    if (args.recordId) {
+      const meta = await ctx.db.get(args.recordId);
+      if (!meta || meta.purpose !== "donor_medical_record") {
+        throw safeError("That is not a donor medical record.");
+      }
+      if (meta.donorUserId !== donor.userId) {
+        throw safeError("That document does not belong to this donor.");
+      }
+    }
+
     await ctx.db.insert("medicalRecordAccessLogs", {
       recordId: args.recordId,
-      donorUserId: args.donorUserId,
-      donorProfileId: args.donorProfileId,
-      actorUserId: args.actorUserId,
-      actorRole: args.actorRole,
-      hospitalOrgId: args.hospitalOrgId,
+      donorUserId: donor.userId,
+      donorProfileId: donor._id,
+      actorUserId: user._id,
+      actorRole: roleOf(user),
+      hospitalOrgId: user.organizationId,
       action: args.action,
       detail: args.detail,
       createdAt: Date.now(),
@@ -73,7 +89,8 @@ export const lookupDonorByLifeLinkId = query({
     if (!entry) throw safeError("No donor matches that LifeLink ID.");
     const donor = await getDonorProfile(ctx, entry.userId);
     if (!donor) throw safeError("That LifeLink ID is not linked to a donor profile.");
-    const canSeeContact = donor.shareContact && roleOf(user) === "red_cross";
+    const canSeeContact =
+      donor.shareContact && ["red_cross", "blood_bank"].includes(roleOf(user));
     return {
       _id: donor._id,
       donorId: donor.donorId,
@@ -160,7 +177,23 @@ export const myMedicalRecords = query({
   },
 });
 
-/** Hospitals upload a medical document linked to a specific donor LifeLink ID. */
+/**
+ * Hospitals upload a medical document linked to a specific donor LifeLink ID.
+ *
+ * LifeLink only accepts official patient clinical records from a hospital that
+ * is both (a) authenticated with the `hospital` role on its server-side record
+ * and (b) attached to an organization of type `hospital` that an administrator
+ * has verified. Every other role is refused here, in the mutation itself — not
+ * in the interface — so a direct backend call cannot bypass the policy:
+ *
+ *   donor, community, requestor, guardian, red_cross (Blood Bank), admin,
+ *   drone_ops, user, member  -> rejected by role
+ *   unverified or suspended hospital -> rejected by organization status
+ *
+ * The uploader id and organization are read from the session and from the
+ * account's own organization link. Neither is accepted from the client, so a
+ * forged hospital id or uploader id has no effect.
+ */
 export const uploadDonorMedicalRecord = mutation({
   args: {
     lifeLinkId: v.string(),
@@ -175,8 +208,10 @@ export const uploadDonorMedicalRecord = mutation({
     size: v.number(),
   },
   handler: async (ctx, args) => {
-    const user = await requireRole(ctx, ["hospital", "red_cross", "admin"]);
-    const org = await requireOrganization(ctx, user, ["hospital", "red_cross", "blood_bank"]);
+    const user = await requireRole(ctx, ["hospital"]);
+    // Verified hospital organization only. `requireOrganization` rejects an
+    // unverified/suspended organization and any non-hospital organization type.
+    const org = await requireOrganization(ctx, user, ["hospital"]);
     const donorEntry = await ctx.db
       .query("lifeLinkIds")
       .withIndex("by_life_link_id", (q) => q.eq("lifeLinkId", args.lifeLinkId))

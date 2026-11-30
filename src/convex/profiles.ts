@@ -32,7 +32,11 @@ import { logCommunityActivity } from "./lib/community";
 import { ageFromDob, citiesInState, stateOfCity } from "../lib/blood";
 import { isValidMapCoordinate } from "../lib/organizationMap";
 
-const orgTypeArg = v.union(v.literal("red_cross"), v.literal("hospital"));
+const orgTypeArg = v.union(
+  v.literal("red_cross"),
+  v.literal("blood_bank"),
+  v.literal("hospital"),
+);
 
 /** Everything the app needs to route and personalize a signed-in account. */
 export const me = query({
@@ -80,6 +84,7 @@ export const switchRole = mutation({
       v.literal("guardian"),
       v.literal("hospital"),
       v.literal("red_cross"),
+      v.literal("blood_bank"),
       v.literal("drone_ops"),
       v.literal("admin"),
     ),
@@ -134,7 +139,7 @@ export const registerDonor = mutation({
     }
     const existing = await getDonorProfile(ctx, user._id);
     if (existing) throw new Error("A donor profile already exists for this account.");
-    if (["red_cross", "hospital", "admin"].includes(roleOf(user))) {
+    if (["red_cross", "blood_bank", "hospital", "admin"].includes(roleOf(user))) {
       throw new Error("This account is registered as staff and cannot also register as a donor.");
     }
 
@@ -206,6 +211,17 @@ export const registerDonor = mutation({
   },
 });
 
+/**
+ * Requestor self-registration is closed.
+ *
+ * Blood requests may only be created by a verified hospital, so a standalone
+ * "requestor" account has no capability left to grant. This mutation is kept as
+ * a hard, fail-closed no-op rather than deleted: an older client build or a
+ * direct backend call that still reaches it receives an explicit refusal
+ * instead of silently creating a role the application no longer supports.
+ *
+ * Existing requestor profiles and their historical requests are left untouched.
+ */
 export const registerRequestor = mutation({
   args: {
     fullName: v.string(),
@@ -214,62 +230,11 @@ export const registerRequestor = mutation({
     city: v.string(),
     consent: v.boolean(),
   },
-  handler: async (ctx, args) => {
-    const user = await requireUser(ctx);
-    if (args.consent !== true) {
-      throw new Error("Please accept the data-use declaration to continue.");
-    }
-    const existing = await getRequestorProfile(ctx, user._id);
-    if (existing) throw new Error("A requestor profile already exists for this account.");
-    if (["red_cross", "hospital", "admin"].includes(roleOf(user))) {
-      throw new Error("Staff accounts cannot register as blood requestors.");
-    }
-
-    const fullName = requireText(args.fullName, "Full name");
-    const phone = requirePhone(args.phone);
-    const city = requireText(args.city, "City", 2, 80);
-    const requestorId = await nextSequentialId(ctx, "requestor", "LL-P");
-    const now = Date.now();
-    const lifeLinkId = await getOrCreateLifeLinkId(ctx, user, "LL-P");
-
-    const profileId = await ctx.db.insert("requestorProfiles", {
-      userId: user._id,
-      requestorId,
-      fullName,
-      phone,
-      email: user.email,
-      requestorType: args.requestorType,
-      city,
-      createdAt: now,
-    });
-
-    await ctx.db.patch(user._id, {
-      name: fullName,
-      role: "community",
-      city,
-      phone,
-      profileCompleted: true,
-      createdAt: user.createdAt ?? now,
-    });
-
-    await ctx.db.insert("notifications", {
-      userId: user._id,
-      title: "Requestor account ready",
-      body: `Your LifeLink ID is ${lifeLinkId}. You can now submit and track blood requests.`,
-      kind: "system",
-      read: false,
-      createdAt: now,
-    });
-
-    await audit(ctx, {
-      actor: { ...user, role: "community" },
-      action: "requestor.registered",
-      entityType: "requestorProfile",
-      entityId: requestorId,
-      detail: `Requestor ${requestorId} registered in ${city}; LifeLink ID ${lifeLinkId}.`,
-    });
-
-    return { requestorId, profileId, lifeLinkId };
+  handler: async (ctx) => {
+    await requireUser(ctx);
+    throw new Error(
+      "Requestor registration is closed. Blood requests can only be created by a verified hospital account.",
+    );
   },
 });
 
@@ -313,8 +278,12 @@ export const registerOrganization = mutation({
     const city = requireText(args.city, "City", 2, 80);
     const orgId = await nextSequentialId(
       ctx,
-      args.type === "red_cross" ? "red-cross-org" : "hospital-org",
-      args.type === "red_cross" ? "RC" : "HOSP",
+      args.type === "blood_bank"
+        ? "blood-bank-org"
+        : args.type === "red_cross"
+          ? "red-cross-org"
+          : "hospital-org",
+      args.type === "blood_bank" ? "BB" : args.type === "red_cross" ? "RC" : "HOSP",
     );
     const now = Date.now();
 
@@ -346,7 +315,8 @@ export const registerOrganization = mutation({
       createdAt: user.createdAt ?? now,
     });
 
-    const lifeLinkKind: LifeLinkIdKind = args.type === "red_cross" ? "LL-RC" : "LL-HOSP";
+    const lifeLinkKind: LifeLinkIdKind =
+      args.type === "blood_bank" ? "LL-RC" : args.type === "red_cross" ? "LL-RC" : "LL-HOSP";
     const lifeLinkId = await getOrCreateLifeLinkId(ctx, user, lifeLinkKind);
     const orgOrgId = orgId as string;
     await ctx.db.insert("notifications", {
@@ -547,8 +517,12 @@ export const updateMyOrganization = mutation({
     area: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const user = await requireRole(ctx, ["red_cross", "hospital"]);
-    const org = await requireOrganization(ctx, user, ["red_cross", "hospital"]);
+    const user = await requireRole(ctx, ["red_cross", "blood_bank", "hospital"]);
+    const org = await requireOrganization(ctx, user, [
+      "red_cross",
+      "blood_bank",
+      "hospital",
+    ]);
     const patch: Record<string, unknown> = { updatedAt: Date.now() };
     if (args.contactPerson !== undefined) patch.contactPerson = requireText(args.contactPerson, "Contact person");
     if (args.phone !== undefined) patch.phone = requirePhone(args.phone);

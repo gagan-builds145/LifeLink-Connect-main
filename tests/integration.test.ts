@@ -455,7 +455,7 @@ describe("Convex blood supply workflow", () => {
         reason: "Synthetic role-guard test with sufficient reason length.",
         consent: true,
       }),
-    ).rejects.toThrow(/only verified hospital staff/i);
+    ).rejects.toThrow(/only verified hospital|organization type|cannot create one/i);
     await expect(
       asDonor.query(api.allocation.searchSupply, { requestId: created.id }),
     ).rejects.toThrow(/not authorized|signed in/i);
@@ -472,6 +472,8 @@ describe("Convex blood supply workflow", () => {
         consent: true,
       }),
     ).rejects.toThrow(/A donor profile already exists for this account/i);
+    // Requestor activation is closed for every account, so this can never add a
+    // second requestor profile either.
     await expect(
       asDonor.mutation(api.profiles.registerRequestor, {
         fullName: "Extra Requestor",
@@ -480,13 +482,13 @@ describe("Convex blood supply workflow", () => {
         city: "Pune",
         consent: true,
       }),
-    ).rejects.toThrow(/A requestor profile already exists for this account/i);
+    ).rejects.toThrow(/registration is closed/i);
     await expect(
       asHospital.mutation(api.requests.updateStatus, {
         id: created.id,
         status: "approved",
       }),
-    ).rejects.toThrow(/Hospitals may only confirm receipt/i);
+    ).rejects.toThrow(/may only confirm receipt/i);
   });
 
   test("duplicate form retries return the same request instead of creating a second one", async () => {

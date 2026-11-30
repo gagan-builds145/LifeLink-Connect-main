@@ -47,15 +47,26 @@ function asNumber(value: string): number | null {
 }
 
 /**
- * `/ambulance` keeps one route. `?auto=1` is the donor one-tap GPS flow; the
- * existing manual/staff booking interface remains available otherwise.
+ * `/ambulance` keeps one route. Every role permitted to book (Donor, Guardian,
+ * Hospital, Blood Bank) gets the same one-tap live-GPS flow, so the booking
+ * experience is identical across roles. `?manual=1` remains an explicit escape
+ * hatch for callers that genuinely need to set a pickup by hand.
  */
+const ONE_TAP_ROLES = [
+  "community",
+  "donor",
+  "requestor",
+  "hospital",
+  "blood_bank",
+  "guardian",
+];
+
 export default function AmbulanceBooking() {
   const [params] = useSearchParams();
   const { user, isLoading } = useAuth();
   const auto = params.get("auto") === "1";
   const manual = params.get("manual") === "1";
-  const communityRole = ["community", "donor", "requestor"].includes(user?.role ?? "");
+  const communityRole = ONE_TAP_ROLES.includes(user?.role ?? "");
   if (isLoading) {
     return (
       <div className="flex min-h-screen items-center justify-center text-[12px] text-muted-foreground">
@@ -63,8 +74,8 @@ export default function AmbulanceBooking() {
       </div>
     );
   }
-  // Community members get the destination-free one-tap flow by default. Staff
-  // retain the detailed manual form, and `?manual=1` is an explicit escape hatch.
+  // Permitted booking roles get the destination-free one-tap flow by default.
+  // `?manual=1` is an explicit escape hatch.
   if (auto || (communityRole && !manual)) return <AmbulanceOneTap />;
   return <ManualAmbulanceBooking />;
 }
@@ -219,11 +230,19 @@ function ManualAmbulanceBooking() {
     setLocating(true);
     navigator.geolocation.getCurrentPosition(
       (position) => {
+        const accuracy = position.coords.accuracy;
+        if (Number.isFinite(accuracy) && accuracy > 2000) {
+          setLocating(false);
+          toast.error("Location is too imprecise", {
+            description: `Your GPS fix is ±${Math.round(accuracy)} m. Move to an open area and try again.`,
+          });
+          return;
+        }
         setPickupLat(position.coords.latitude.toFixed(6));
         setPickupLng(position.coords.longitude.toFixed(6));
         if (!pickupLabel) {
           setPickupLabel(
-            `Current location (±${Math.round(position.coords.accuracy)} m accuracy)`,
+            `Current location (±${Math.round(accuracy)} m accuracy)`,
           );
         }
         setLocating(false);
@@ -237,7 +256,8 @@ function ManualAmbulanceBooking() {
             : "Could not read your location. Enter coordinates manually or try again.",
         );
       },
-      { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 },
+      // maximumAge 0 refuses a cached fix so a stale position is never used.
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 },
     );
   };
 

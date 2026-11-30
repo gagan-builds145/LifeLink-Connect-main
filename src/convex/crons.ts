@@ -23,6 +23,15 @@ crons.interval(
   internal.drones.simulateTelemetry,
 );
 
+// Automated donor calls: retries within the configured attempt, cooldown and
+// quiet-hours limits. Suppressed calls are never retried.
+crons.interval(
+  "automated donor call dispatch",
+  { minutes: 5 },
+  internal.donorCalls.dispatchPending,
+  { limit: 10 },
+);
+
 // Retention: drains queued email/SMS/push attempts and records provider status.
 crons.interval(
   "notification outbox dispatch",

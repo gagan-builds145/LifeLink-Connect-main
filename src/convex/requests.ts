@@ -77,10 +77,11 @@ async function isFullViewer(
   request: Doc<"bloodRequests">,
 ) {
   const role = roleOf(user);
-  if (role === "admin" || role === "red_cross") return true;
+  if (role === "admin" || role === "red_cross" || role === "blood_bank") return true;
   if (request.createdByUserId === user._id) return true;
+  // Any facility account linked to the requesting institution or the assigned
+  // supplier gets the full view: hospitals and blood banks use the same rule.
   if (
-    role === "hospital" &&
     user.organizationId &&
     (request.hospitalOrgId === user.organizationId ||
       request.assignedOrgId === user.organizationId)
@@ -234,11 +235,7 @@ export async function recordRequestAccessDenied(
 
 export const create = mutation({
   args: {
-    source: v.union(
-      v.literal("requestor"),
-      v.literal("hospital"),
-      v.literal("red_cross"),
-    ),
+    source: v.union(v.literal("hospital"), v.literal("blood_bank")),
     requestorName: v.string(),
     requestorType: requestorTypeValidator,
     requesterPhone: v.string(),
@@ -281,38 +278,38 @@ export const create = mutation({
     await enforceRateLimit(ctx, `request-create:${user._id}`, 6);
 
     const role = roleOf(user);
-    let organization: Doc<"organizations"> | null = null;
-    let actorRoleLabel: "hospital" | "red_cross";
-    if (args.source === "hospital") {
-      if (role !== "hospital" && role !== "admin") {
-        throw new Error(
-          "Only verified hospital staff can submit a hospital blood request. This account cannot create one.",
-        );
-      }
-      organization = await requireOrganization(ctx, user, ["hospital"]);
-      actorRoleLabel = "hospital";
-    } else if (args.source === "red_cross") {
-      if (role !== "red_cross" && role !== "admin") {
-        throw new Error(
-          "Only verified Red Cross staff can submit a blood request on behalf of a facility. This account cannot create one.",
-        );
-      }
-      organization = await requireOrganization(ctx, user, ["red_cross", "blood_bank"]);
-      actorRoleLabel = "red_cross";
-    } else {
-      // requestor source: blood request creation is now limited to verified
-      // hospitals and Red Cross organizations. Requestors can still view and
-      // manage requests they created previously, but cannot create new ones.
+    // Verified Hospitals and verified Blood Banks only. Red Cross oversight,
+    // donors, guardians, admins and legacy requestors can never create a
+    // request. The role must also match the verified organization type below, so
+    // neither a client claim nor a mismatched organization link can widen it.
+    if (!["hospital", "blood_bank", "red_cross"].includes(role)) {
       throw new Error(
-        "Blood request creation is limited to verified hospitals and Red Cross organizations. This account cannot create a blood request.",
+        "Only verified hospital or blood bank staff can submit a blood request. This account cannot create one.",
       );
     }
+    const organization = await requireOrganization(ctx, user, ["hospital", "blood_bank"]);
+    if (role === "hospital" && organization.type !== "hospital") {
+      throw new Error("This account cannot create a request for that organization type.");
+    }
+    if (role === "blood_bank" && organization.type !== "blood_bank") {
+      throw new Error("This account cannot create a request for that organization type.");
+    }
+    if (role === "red_cross" && organization.type !== "blood_bank") {
+      throw new Error(
+        "Red Cross oversight accounts cannot create blood requests. Only verified hospitals and blood banks can.",
+      );
+    }
+    // `role === "red_cross"` above is only reachable for a pre-split Blood Bank
+    // facility account still linked to a verified `blood_bank` organization; the
+    // role-split migration moves those accounts to `blood_bank`.
+    const institutionType = organization.type as "hospital" | "blood_bank";
 
     const units = requireUnits(args.units);
     const patientName = requireText(args.patientName, "Patient name", 2, 120);
     const patientRef = requireText(args.patientRef, "Patient ID / reference", 2, 80);
-    const hospitalName =
-      organization?.name ?? requireText(args.hospitalName, "Hospital name", 2, 160);
+    // The institution name always comes from the verified organization record.
+    // A client-supplied name can never override it.
+    const hospitalName = organization.name;
     const city = requireText(args.city, "City", 2, 80);
     const reason = requireText(args.reason, "Reason for request", 10, 600);
     const requesterPhone = requirePhone(args.requesterPhone);
@@ -349,9 +346,9 @@ export const create = mutation({
     const id = await ctx.db.insert("bloodRequests", {
       requestId,
       clientRequestId: args.clientRequestId,
-      source: args.source,
+      source: institutionType,
       createdByUserId: user._id,
-      createdByOrgId: organization?._id,
+      createdByOrgId: organization._id,
       requestorName: requireText(args.requestorName, "Requestor name"),
       requestorType: args.requestorType,
       requesterPhone,
@@ -360,7 +357,9 @@ export const create = mutation({
       patientRef,
       patientAge: args.patientAge,
       hospitalName,
-      hospitalOrgId: args.source === "hospital" ? organization?._id : undefined,
+      hospitalOrgId: organization._id,
+      requestingInstitutionType: institutionType,
+      requestingInstitutionName: organization.name,
       city,
       area: args.area,
       bloodGroup: args.bloodGroup,
@@ -383,41 +382,32 @@ export const create = mutation({
       await ctx.db.patch(args.documentId, { requestId: id });
     }
 
+    const actorRole = institutionType === "blood_bank" ? "blood bank" : "hospital";
     await addHistory(
       ctx,
       request,
       "pending",
-      actorRoleLabel,
+      actorRole,
       user._id,
       "Request submitted and queued for verification.",
     );
 
     await notifyRole(ctx, "red_cross", {
       title: `${args.urgency === "emergency" ? "Emergency" : "New"} request ${requestId}`,
-      body: `${args.bloodGroup} ${args.component.replace("_", " ")} · ${units} unit(s) needed in ${city}. Sign in to verify.`,
+      body: `${args.bloodGroup} ${args.component.replace("_", " ")} · ${units} unit(s) needed at ${organization.name} in ${city}. Sign in to verify.`,
       kind: "request",
       requestId: id,
       link: "/red-cross/dashboard",
     });
 
-    if (args.source === "hospital" && organization) {
-      await notifyOrganization(ctx, organization._id, {
-        title: `Request ${requestId} submitted`,
-        body: `Your request is pending Red Cross verification. Track its status from the hospital dashboard.`,
-        kind: "request",
-        requestId: id,
-        link: "/hospital/dashboard",
-      });
-    }
-    if (args.source === "red_cross" && organization) {
-      await notifyOrganization(ctx, organization._id, {
-        title: `Request ${requestId} created on behalf of ${hospitalName}`,
-        body: `The request is pending Red Cross verification. Track its status from the blood bank dashboard.`,
-        kind: "request",
-        requestId: id,
-        link: "/red-cross/dashboard",
-      });
-    }
+    // Requesting institution notification
+    await notifyOrganization(ctx, organization._id, {
+      title: `Request ${requestId} submitted`,
+      body: "Your request is pending verification. Track its status from your dashboard.",
+      kind: "request",
+      requestId: id,
+      link: institutionType === "blood_bank" ? "/red-cross/dashboard" : "/hospital/dashboard",
+    });
 
     // Notify eligible, consented donors in the request city so the request
     // reaches recipients in real time instead of only after Red Cross approval.
@@ -430,8 +420,8 @@ export const create = mutation({
       action: "request.created",
       entityType: "bloodRequest",
       entityId: requestId,
-      detail: `${args.bloodGroup} ${args.component} x${units} for ${city}; urgency ${args.urgency}; created by ${actorRoleLabel}.`,
-      organizationId: organization?._id,
+      detail: `${institutionType === "blood_bank" ? "Blood bank" : "Hospital"} request from ${organization.name} for ${args.bloodGroup} ${args.component} x${units} in ${city}; urgency ${args.urgency}.`,
+      organizationId: organization._id,
     });
 
     return { id, requestId, duplicate: false };
@@ -442,13 +432,14 @@ export const mine = query({
   args: {},
   handler: async (ctx) => {
     const user = await requireUser(ctx);
-    const role = roleOf(user);
     const byCreator = await ctx.db
       .query("bloodRequests")
       .withIndex("by_creator", (q) => q.eq("createdByUserId", user._id))
       .collect();
     let rows = byCreator;
-    if (role === "hospital" && user.organizationId) {
+    // Facility staff see every request owned by their verified organization, so
+    // a colleague's submission is visible to the whole hospital/blood bank team.
+    if (user.organizationId) {
       const byOrg = await ctx.db
         .query("bloodRequests")
         .withIndex("by_hospital_org", (q) => q.eq("hospitalOrgId", user.organizationId!))
@@ -474,7 +465,12 @@ export const listForStaff = query({
     const user = await requireStaff(ctx);
     const role = roleOf(user);
     let rows = await ctx.db.query("bloodRequests").collect();
-    if (role === "hospital") {
+    // Hospitals and blood banks only see their own organization's requests (as
+    // requesting institution or assigned supplier). Red Cross oversight and
+    // admin keep network-wide visibility.
+    const org = user.organizationId ? await ctx.db.get(user.organizationId) : null;
+    const isInstitution = role === "hospital" || org?.type === "blood_bank";
+    if (isInstitution) {
       rows = rows.filter(
         (r) =>
           r.hospitalOrgId === user.organizationId ||
@@ -791,8 +787,7 @@ export const updateStatus = mutation({
     if (status === "cancelled") {
       const isOwner =
         request.createdByUserId === user._id ||
-        (role === "hospital" &&
-          user.organizationId != null &&
+        (user.organizationId != null &&
           request.hospitalOrgId === user.organizationId);
       if (!isOwner || !["pending", "under_verification"].includes(request.status)) {
         await recordRequestAccessDenied(ctx, user, request.requestId);
@@ -958,8 +953,26 @@ export const updateStatus = mutation({
       return { ok: true };
     }
 
-    if (role === "hospital") {
-      throw new Error("Hospitals may only confirm receipt or cancel their own pending request.");
+    // The requesting institution cannot also verify its own request. Only Red
+    // Cross oversight moves a request through verification and approval.
+    if (
+      role === "hospital" ||
+      (user.organizationId != null && request.hospitalOrgId === user.organizationId)
+    ) {
+      throw new Error(
+        "The requesting institution may only confirm receipt or cancel its own pending request.",
+      );
+    }
+
+    // Verification decisions are Red Cross oversight. A blood bank account can
+    // ship, receive and close requests but cannot verify them.
+    if (["under_verification", "approved", "rejected"].includes(status) && role !== "admin") {
+      const actingOrg = user.organizationId ? await ctx.db.get(user.organizationId) : null;
+      if (actingOrg?.type !== "red_cross") {
+        throw new Error(
+          "Only Red Cross oversight can verify, approve or reject a blood request.",
+        );
+      }
     }
 
     const allowed: Record<string, string[]> = {

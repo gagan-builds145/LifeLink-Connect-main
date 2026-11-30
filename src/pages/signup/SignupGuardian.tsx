@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { useMutation } from "convex/react";
-import { Link, useNavigate } from "react-router";
+import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import { Ambulance, ArrowRight, Loader2, ShieldCheck } from "lucide-react";
 import { api } from "@/convex/_generated/api";
@@ -8,37 +8,103 @@ import { SignupFrame } from "@/components/lifelink/SignupFrame";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useAuth } from "@/hooks/use-auth";
 
 export default function SignupGuardian() {
+  const { isAuthenticated, user } = useAuth();
+  const isSignUpMode = !isAuthenticated;
   const navigate = useNavigate();
   const register = useMutation(api.ambulances.registerGuardian);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [form, setForm] = useState({
     companyName: "",
     contactPerson: "",
     phone: "",
     city: "Pune",
     address: "",
+    // Password fields
+    password: "",
+    passwordConfirm: "",
   });
 
   const set = (key: keyof typeof form, value: string) =>
     setForm((current) => ({ ...current, [key]: value }));
 
-  const submit = async (event: FormEvent) => {
+  const onSubmit = async (event: FormEvent) => {
     event.preventDefault();
+    setError(null);
+
+    if (form.companyName.trim().length < 3) {
+      setError("Enter your ambulance service name (at least 3 characters).");
+      return;
+    }
+    if (!/^\+?\d{10,15}$/.test(form.phone.replace(/[\s()-]/g, ""))) {
+      setError("Enter a valid phone number (10–15 digits).");
+      return;
+    }
+    if (form.address.trim().length < 5) {
+      setError("Enter your registered address (at least 5 characters).");
+      return;
+    }
+    // Validate password in sign-up mode
+    if (isSignUpMode) {
+      if (!form.password) {
+        setError("Enter a password.");
+        return;
+      }
+      if (form.password.length < 12) {
+        setError("Password must be at least 12 characters.");
+        return;
+      }
+      if (form.password.length > 128) {
+        setError("Password must be at most 128 characters.");
+        return;
+      }
+      if (form.password !== form.passwordConfirm) {
+        setError("Passwords do not match.");
+        return;
+      }
+    }
+
     setBusy(true);
     try {
-      await register(form);
+      await register({
+        companyName: form.companyName,
+        contactPerson: form.contactPerson,
+        phone: form.phone,
+        city: form.city,
+        address: form.address,
+      });
       toast.success("Guardian account created", {
         description: "Add your ambulance and driver details in the Guardian dashboard.",
       });
       navigate("/guardian/dashboard", { replace: true });
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not register the ambulance service.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not register the ambulance service.");
     } finally {
       setBusy(false);
     }
   };
+
+  // Pre-compute display texts
+  let emailDisplayValue: string;
+  if (isSignUpMode) {
+    emailDisplayValue = "Email + password setup";
+  } else if (user?.email) {
+    emailDisplayValue = "Your verified email is " + user.email + ".";
+  } else {
+    emailDisplayValue = "Your verified account is active.";
+  }
+
+  let passwordDisplayValue: string;
+  if (isSignUpMode) {
+    passwordDisplayValue =
+      "Create a password to secure your account. You can sign in with your password or a 6-digit code sent to your email. Passwords must be 12–128 characters, with confirmation.";
+  } else {
+    passwordDisplayValue =
+      "Your verified email is " + (user?.email ?? "") + ". No password is stored. Add a password from your account settings later if needed.";
+  }
 
   return (
     <SignupFrame
@@ -50,13 +116,36 @@ export default function SignupGuardian() {
       asideNote="Vehicle and driver details are required before accepting bookings."
     >
       <div className="rounded-xl border border-primary/20 bg-primary/[0.04] p-3 text-[10.5px] leading-5 text-foreground">
-        Already a LifeLink donor? Use the same account — enter your Donor ID on the
-        Guardian onboarding page. No second account is created.{" "}
-        <Link to="/guardian/onboarding" className="font-bold text-primary underline underline-offset-2">
-          Register as Guardian from my donor account
-        </Link>
+        <span className="flex items-center gap-1.5 font-bold">
+          <ShieldCheck className="size-3.5" />
+          {emailDisplayValue}
+        </span>
+        <p className="mt-1 text-teal-800/80">
+          {passwordDisplayValue}
+          {isSignUpMode && form.password ? (
+            form.password.length < 12 ? (
+              <span className="text-destructive text-[10px] mt-1">
+                Password must be at least 12 characters.
+              </span>
+            ) : form.password.length > 128 ? (
+              <span className="text-destructive text-[10px] mt-1">
+                Password must be at most 128 characters.
+              </span>
+            ) : form.password !== form.passwordConfirm ? (
+              <span className="text-destructive text-[10px] mt-1">
+                Passwords do not match.
+              </span>
+            ) : null
+          ) : null}
+        </p>
       </div>
-      <form className="space-y-4" onSubmit={submit}>
+
+      <form className="space-y-4" onSubmit={onSubmit}>
+        {error && (
+          <p role="alert" className="text-[11px] leading-5 text-destructive">
+            {error}
+          </p>
+        )}
         <div className="space-y-1.5">
           <Label htmlFor="guardian-company">Ambulance service name</Label>
           <Input

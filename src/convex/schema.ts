@@ -19,6 +19,7 @@ import {
   bloodGroupValidator,
   campStatusValidator,
   componentValidator,
+  donorCallStatusValidator,
   donorInvitationStatusValidator,
   droneStatusValidator,
   flightControllerValidator,
@@ -50,9 +51,15 @@ export const ROLES = {
   ADMIN: "admin",
   COMMUNITY: "community",
   DONOR: "donor",
+  /** @deprecated Legacy value, see userRoleValidator. Never assigned. */
   REQUESTOR: "requestor",
+  /** Red Cross network oversight. No operating permissions. */
   RED_CROSS: "red_cross",
+  /** A single blood bank facility. Inventory, confirmation, ambulance. */
+  BLOOD_BANK: "blood_bank",
   HOSPITAL: "hospital",
+  GUARDIAN: "guardian",
+  DRONE_OPS: "drone_ops",
   USER: "user",
   MEMBER: "member",
 } as const;
@@ -279,9 +286,8 @@ const schema = defineSchema(
       /** Client-generated retry key; a double submit returns the same request. */
       clientRequestId: v.optional(v.string()),
       source: v.union(
-        v.literal("requestor"),
         v.literal("hospital"),
-        v.literal("red_cross"),
+        v.literal("blood_bank"),
       ),
       createdByUserId: v.optional(v.id("users")),
       createdByOrgId: v.optional(v.id("organizations")),
@@ -293,7 +299,18 @@ const schema = defineSchema(
       patientRef: v.string(),
       patientAge: v.optional(v.number()),
       hospitalName: v.string(),
+      /**
+       * The requesting institution. Despite the legacy name this is set for both
+       * hospital- and blood-bank-originated requests: it is the single
+       * server-side link to the verified organization that owns the request.
+       */
       hospitalOrgId: v.optional(v.id("organizations")),
+      /** Explicit institution type, copied from the verified organization. */
+      requestingInstitutionType: v.optional(
+        v.union(v.literal("hospital"), v.literal("blood_bank")),
+      ),
+      /** Verified registered institution name, copied from the organization. */
+      requestingInstitutionName: v.optional(v.string()),
       city: v.string(),
       area: v.optional(v.string()),
       bloodGroup: bloodGroupValidator,
@@ -784,9 +801,66 @@ const schema = defineSchema(
       expiresAt: v.number(),
       revokedAt: v.optional(v.number()),
       updatedAt: v.number(),
+      /**
+       * Explicit, separately revocable consent to receive automated donation
+       * request phone calls. Absent/false means the donor is never called.
+       */
+      automatedCallsConsent: v.optional(v.boolean()),
+      automatedCallsConsentAt: v.optional(v.number()),
+      /** Permanent opt-out timestamp; set only by the donor. */
+      automatedCallsOptOutAt: v.optional(v.number()),
     })
       .index("by_donor", ["donorUserId"])
       .index("by_profile", ["donorProfileId"]),
+
+    /**
+     * One row per automated donor call attempt. Holds the exact script inputs
+     * used (verified institution name, blood group, official website URL) and
+     * the provider status timeline. phoneMasked never stores the full number.
+     */
+    donorCallLogs: defineTable({
+      invitationId: v.optional(v.id("donorInvitations")),
+      requestId: v.optional(v.id("bloodRequests")),
+      requestingOrgId: v.id("organizations"),
+      requestingInstitutionType: v.union(
+        v.literal("hospital"),
+        v.literal("blood_bank"),
+      ),
+      /** Verified registered institution name used in the spoken script. */
+      requestingInstitutionName: v.string(),
+      donorUserId: v.id("users"),
+      donorProfileId: v.id("donorProfiles"),
+      phoneMasked: v.string(),
+      bloodGroup: bloodGroupValidator,
+      component: componentValidator,
+      urgency: v.string(),
+      /** Resolved from server configuration when the call is placed. */
+      websiteUrl: v.optional(v.string()),
+      scriptVersion: v.string(),
+      language: v.string(),
+      provider: v.string(),
+      providerCallId: v.optional(v.string()),
+      status: donorCallStatusValidator,
+      attempt: v.number(),
+      /** Why a call was suppressed instead of placed. */
+      suppressionReason: v.optional(v.string()),
+      error: v.optional(v.string()),
+      /** Idempotency key: one live call per invitation. */
+      dedupeKey: v.string(),
+      consentVerifiedAt: v.optional(v.number()),
+      createdAt: v.number(),
+      updatedAt: v.number(),
+      initiatedAt: v.optional(v.number()),
+      answeredAt: v.optional(v.number()),
+      endedAt: v.optional(v.number()),
+      nextAttemptAt: v.optional(v.number()),
+    })
+      .index("by_invitation", ["invitationId"])
+      .index("by_request", ["requestId"])
+      .index("by_donor", ["donorUserId"])
+      .index("by_status", ["status"])
+      .index("by_dedupe", ["dedupeKey"])
+      .index("by_provider_call", ["providerCallId"]),
 
     /**
      * Community-side activity that cannot be derived from another record:

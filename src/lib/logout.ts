@@ -1,3 +1,5 @@
+import { clearAuthProgress } from "./auth-progress";
+
 export const LOGOUT_CONFIRMATION_MESSAGE =
   "Are you sure you want to log out of your LifeLink account? You will need to sign in again to access your dashboard.";
 export const LOGOUT_CONFIRM_LABEL = "Yes, Log Out";
@@ -24,6 +26,9 @@ export function createLogoutGate() {
       inFlight = true;
       try {
         await signOut();
+        // A signed-out visitor must land on the public home page, never back on
+        // a half-finished sign-in screen.
+        clearAuthProgress();
         return { status: "success" };
       } catch (error) {
         return { status: "error", error };

@@ -394,7 +394,11 @@ export default function SupplyCommand() {
 
   return (
     <DashboardShell
-      roleLabel={role === "hospital" ? "Hospital supply chain" : role === "red_cross" ? "Blood bank network" : ROLE_LABELS[role]}
+      roleLabel={role === "hospital"
+        ? "Hospital supply chain"
+        : role === "blood_bank" || role === "red_cross"
+          ? "Blood bank network"
+          : ROLE_LABELS[role]}
       roleKey={org?.orgId ?? "Network command"}
       title="Autonomous blood supply command"
       items={navItems}

@@ -31,6 +31,7 @@ export const forRequest = query({
       request.createdByUserId === user._id ||
       role === "admin" ||
       role === "red_cross" ||
+      role === "blood_bank" ||
       (role === "hospital" &&
         user.organizationId != null &&
         (request.hospitalOrgId === user.organizationId ||
@@ -113,7 +114,8 @@ export const forRequest = query({
           eligible,
           verified: true,
         });
-        const shareContact = donor.shareContact && role === "red_cross";
+        const shareContact =
+          donor.shareContact && (role === "red_cross" || role === "blood_bank");
         return {
           kind: "donor" as const,
           id: String(donor._id),

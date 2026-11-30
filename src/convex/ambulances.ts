@@ -37,13 +37,25 @@ import {
   statusOf,
 } from "../lib/guardian";
 
+/**
+ * Roles allowed to book and track an ambulance.
+ *
+ * Donor (`community`, plus the legacy `donor`/`requestor` values those accounts
+ * may still carry), Guardian, Hospital and Blood Bank may book.
+ *
+ * Admin and Red Cross oversight roles are deliberately excluded: an
+ * administrator oversees the network but never acts as a patient, and a Red
+ * Cross branch is a network-oversight account with no operating permissions.
+ * This list is checked server-side on every create/read/cancel path, so a hidden
+ * button is not what enforces it.
+ */
 const BOOKING_ROLES = [
   "community",
   "donor",
   "requestor",
   "hospital",
-  "red_cross",
-  "admin",
+  "blood_bank",
+  "guardian",
 ] as const;
 
 const GUARDIAN_ROLES = ["guardian", "admin"] as const;

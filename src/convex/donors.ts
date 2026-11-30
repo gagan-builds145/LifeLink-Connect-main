@@ -24,7 +24,9 @@ export const lookupDonorByLifeLinkId = query({
     if (!entry) throw safeError("No donor matches that LifeLink ID.");
     const donor = await getDonorProfile(ctx, entry.userId);
     if (!donor) throw safeError("That LifeLink ID is not linked to a donor profile.");
-    const canSeeContact = donor.shareContact && roleOf(user) === "red_cross";
+    const canSeeContact =
+      donor.shareContact &&
+      ["red_cross", "blood_bank"].includes(roleOf(user));
     return {
       _id: donor._id,
       donorId: donor.donorId,
@@ -60,7 +62,8 @@ export const directory = query({
       .filter((d) => (args.availableOnly ? d.available : true))
       .sort((a, b) => Number(b.available) - Number(a.available))
       .map((d) => {
-        const canSeeContact = d.shareContact && roleOf(user) === "red_cross";
+        const canSeeContact =
+          d.shareContact && ["red_cross", "blood_bank"].includes(roleOf(user));
         return {
           _id: d._id,
           donorId: d.donorId,

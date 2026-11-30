@@ -8,3 +8,4 @@ ml_service/.venv/
 **/__pycache__/
 .pytest_cache/
 ml_service/.pytest_cache/
+/freebuff-sites-build/

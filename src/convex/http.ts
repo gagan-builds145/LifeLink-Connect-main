@@ -72,4 +72,47 @@ http.route({
   }),
 });
 
+/**
+ * Voice provider status callback for automated donor calls.
+ *
+ * The provider posts form-encoded call lifecycle events. The route requires a
+ * shared token (DONOR_CALL_STATUS_TOKEN) so arbitrary callers cannot forge call
+ * outcomes, and it never returns donor data.
+ */
+http.route({
+  path: "/donor-call-status",
+  method: "POST",
+  handler: httpAction(async (ctx, request) => {
+    const expected = process.env.DONOR_CALL_STATUS_TOKEN;
+    if (!expected) {
+      return new Response("Not configured", { status: 503 });
+    }
+    const url = new URL(request.url);
+    const supplied = url.searchParams.get("token") ?? "";
+    if (supplied !== expected) {
+      return new Response("Unauthorized", { status: 401 });
+    }
+
+    let callSid = "";
+    let callStatus = "";
+    try {
+      const form = await request.formData();
+      callSid = String(form.get("CallSid") ?? "");
+      callStatus = String(form.get("CallStatus") ?? "");
+    } catch {
+      return new Response("Malformed request", { status: 400 });
+    }
+    if (!callSid || !callStatus || callSid.length > 64 || callStatus.length > 32) {
+      return new Response("Malformed request", { status: 400 });
+    }
+
+    await ctx.runMutation(internal.donorCalls.recordProviderStatus, {
+      providerCallId: callSid,
+      providerStatus: callStatus,
+    });
+    // Providers only need a 2xx acknowledgement; no call details are echoed.
+    return new Response(null, { status: 204 });
+  }),
+});
+
 export default http;

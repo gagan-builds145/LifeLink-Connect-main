@@ -20,16 +20,10 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useAuth } from "@/hooks/use-auth";
-import {
-  BLOOD_GROUPS,
-  CITIES,
-  REQUESTOR_TYPES,
-  REQUESTOR_TYPE_LABELS,
-  type RequestorType,
-} from "@/lib/blood";
+import { BLOOD_GROUPS, CITIES } from "@/lib/blood";
 import { friendlyError } from "@/lib/utils";
 import { useMutation } from "convex/react";
-import { Droplets, HeartHandshake, Loader2, Plus, ShieldCheck } from "lucide-react";
+import { HeartHandshake, Loader2, Plus, ShieldCheck } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -288,179 +282,38 @@ export function ActivateDonorPanel({ variant = "card" }: { variant?: "card" | "b
   );
 }
 
+/**
+ * Requestor self-activation has been withdrawn.
+ *
+ * A standalone requestor profile used to unlock "Request Blood". Blood requests
+ * are now accepted only from a verified hospital, so there is no capability to
+ * activate and the form has been removed. The panel stays mounted (instead of
+ * being deleted) so the two dashboards that render it explain the change rather
+ * than showing an empty slot. `api.profiles.registerRequestor` refuses the same
+ * request independently, so this copy is not what enforces the policy.
+ */
 export function ActivateRequestorPanel({ variant = "card" }: { variant?: "card" | "bare" }) {
-  const { user } = useAuth();
-  const register = useMutation(api.profiles.registerRequestor);
-  const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [consent, setConsent] = useState(false);
-  const [form, setForm] = useState({
-    fullName: user?.name ?? "",
-    phone: user?.phone ?? "",
-    requestorType: "family" as RequestorType,
-    city: user?.city ?? "Pune",
-  });
-
-  const submit = async (event: React.FormEvent) => {
-    event.preventDefault();
-    setError(null);
-    if (!consent) {
-      setError("Confirm the declaration to continue.");
-      return;
-    }
-    if (!/^\+?\d{10,15}$/.test(form.phone.replace(/[\s()-]/g, ""))) {
-      setError("Enter a valid phone number (10–15 digits).");
-      return;
-    }
-    setBusy(true);
-    try {
-      const result = await register({
-        fullName: form.fullName,
-        phone: form.phone,
-        requestorType: form.requestorType,
-        city: form.city,
-        consent: true,
-      });
-      toast.success(`Requestor access active · ${result.requestorId}`, {
-        description: "Request Blood is now part of this same dashboard.",
-      });
-      setOpen(false);
-    } catch (err) {
-      setError(friendlyError(err, "Could not activate requestor access."));
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const body = (
-    <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-      <div className="flex items-start gap-3">
-        <span className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary">
-          <Droplets className="size-5" />
-        </span>
-        <div>
-          <h2 className="font-display text-base font-bold text-foreground">
-            Activate requestor functionality
-          </h2>
-          <p className="mt-1 max-w-xl text-[12px] leading-5 text-muted-foreground">
-            Submit verified blood requests and follow every allocation, dispatch and
-            receipt step. {ACTIVATION_NOTE}
-          </p>
-        </div>
+    <div className="flex items-start gap-3">
+      <span className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+        <ShieldCheck className="size-5" />
+      </span>
+      <div>
+        <h2 className="font-display text-base font-bold text-foreground">
+          Blood requests are hospital-only
+        </h2>
+        <p className="mt-1 max-w-xl text-[12px] leading-5 text-muted-foreground">
+          Patient blood requests must be raised by the treating hospital from its
+          verified LifeLink workspace. Donor accounts cannot request blood, so there
+          is no requestor profile to activate here. {ACTIVATION_NOTE}
+        </p>
       </div>
-      <Button className="w-fit shrink-0 gap-1.5" onClick={() => setOpen(true)}>
-        <Plus className="size-4" /> Add requestor profile
-      </Button>
     </div>
   );
 
-  return (
-    <>
-      {variant === "card" ? (
-        <section className="rounded-2xl border border-border bg-card p-5">{body}</section>
-      ) : (
-        body
-      )}
-      <Dialog open={open} onOpenChange={(next) => !busy && setOpen(next)}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Activate requestor functionality</DialogTitle>
-            <DialogDescription>
-              For patients, family members and authorized representatives. Patient
-              details stay private and every request is verified by staff.
-            </DialogDescription>
-          </DialogHeader>
-          {error && (
-            <Alert variant="destructive">
-              <AlertDescription>{error}</AlertDescription>
-            </Alert>
-          )}
-          <form className="space-y-4" onSubmit={(event) => void submit(event)} noValidate>
-            <div className="space-y-1.5">
-              <Label htmlFor="activate-requestor-name">Full name</Label>
-              <Input
-                id="activate-requestor-name"
-                value={form.fullName}
-                onChange={(event) => setForm((prev) => ({ ...prev, fullName: event.target.value }))}
-                required
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="activate-requestor-phone">Phone</Label>
-              <Input
-                id="activate-requestor-phone"
-                inputMode="tel"
-                value={form.phone}
-                onChange={(event) => setForm((prev) => ({ ...prev, phone: event.target.value }))}
-                required
-              />
-            </div>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label>Relationship</Label>
-                <Select
-                  value={form.requestorType}
-                  onValueChange={(value) =>
-                    setForm((prev) => ({ ...prev, requestorType: value as RequestorType }))
-                  }
-                >
-                  <SelectTrigger className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {REQUESTOR_TYPES.map((type) => (
-                      <SelectItem key={type} value={type}>
-                        {REQUESTOR_TYPE_LABELS[type]}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-1.5">
-                <Label>City</Label>
-                <Select
-                  value={form.city}
-                  onValueChange={(value) => setForm((prev) => ({ ...prev, city: value }))}
-                >
-                  <SelectTrigger className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {CITIES.map((city) => (
-                      <SelectItem key={city} value={city}>
-                        {city}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-            <label className="flex items-start gap-2.5 rounded-xl border border-border bg-background p-3 text-[11px] leading-5 text-muted-foreground">
-              <Checkbox
-                checked={consent}
-                onCheckedChange={(checked) => setConsent(checked === true)}
-                aria-label="Confirm requestor declaration"
-                className="mt-0.5"
-              />
-              <span className="flex items-start gap-1.5">
-                <ShieldCheck className="mt-0.5 size-3.5 shrink-0 text-teal-600" />
-                I confirm I am the patient, family member or authorized representative and
-                that staff may verify this request with the hospital.
-              </span>
-            </label>
-            <DialogFooter className="gap-2">
-              <Button type="button" variant="ghost" onClick={() => setOpen(false)} disabled={busy}>
-                Cancel
-              </Button>
-              <Button type="submit" disabled={busy} className="gap-2">
-                {busy ? <Loader2 className="size-4 animate-spin" /> : <Droplets className="size-4" />}
-                Activate requestor access
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
-    </>
+  return variant === "card" ? (
+    <section className="rounded-2xl border border-border bg-card p-5">{body}</section>
+  ) : (
+    body
   );
 }

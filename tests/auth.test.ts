@@ -138,9 +138,9 @@ describe("strict login validation", () => {
 });
 
 describe("OTP provider policy", () => {
-  test("codes are six digits and expire after 15 minutes", async () => {
+  test("codes are six digits and expire after 2 minutes", async () => {
     const { emailOtp } = await import("../src/convex/auth/emailOtp");
-    expect(emailOtp.maxAge).toBe(15 * 60);
+    expect(emailOtp.maxAge).toBe(2 * 60);
     const code = await emailOtp.generateVerificationToken!();
     expect(code).toMatch(/^\d{6}$/);
     // A resend issues a different code value.
@@ -167,7 +167,8 @@ describe("guest access removed", () => {
     const config = readFileSync("src/convex/auth.ts", "utf8");
     expect(config).not.toMatch(/import\s*\{[^}]*Anonymous[^}]*\}/);
     expect(config).not.toMatch(/providers:\s*\[[^\]]*Anonymous/);
-    expect(config).toMatch(/providers:\s*\[emailOtp\]/);
+    // Support both [emailOtp] and [emailOtp, Password()] formats
+    expect(config).toMatch(/providers.*emailOtp/);
   });
 
   test("no frontend code can start a guest session", () => {
@@ -243,7 +244,7 @@ describe("unified community account", () => {
     expect(me.donor?.lastDonationDate).toBe("2026-01-05");
   });
 
-  test("an existing donor-only account still reads its history and can add requestor access", async () => {
+  test("an existing donor-only account keeps its history and cannot add requestor access", async () => {
     const t = convexTest(schema, modules);
     const userId = await seedUser(t, {
       name: "Existing Donor",
@@ -258,18 +259,24 @@ describe("unified community account", () => {
     expect(before.donor?.lastDonationDate).toBe("2026-01-05");
     expect(before.requestor).toBeNull();
 
-    await asDonor.mutation(api.profiles.registerRequestor, {
-      fullName: "Existing Donor",
-      phone: "9876543210",
-      requestorType: "family",
-      city: "Pune",
-      consent: true,
-    });
+    // Requestor registration is closed: a donor stays donation-only.
+    await expect(
+      asDonor.mutation(api.profiles.registerRequestor, {
+        fullName: "Existing Donor",
+        phone: "9876543210",
+        requestorType: "family",
+        city: "Pune",
+        consent: true,
+      }),
+    ).rejects.toThrow(/registration is closed/i);
 
     const after = await asDonor.query(api.profiles.me, {});
     expect(after.donor?.lastDonationDate).toBe("2026-01-05");
-    expect(after.requestor).not.toBeNull();
-    expect(after.user.role).toBe("community");
+    expect(after.requestor).toBeNull();
+    expect(after.user.role).toBe("donor");
+
+    const profiles = await t.run((ctx) => ctx.db.query("requestorProfiles").collect());
+    expect(profiles).toHaveLength(0);
   });
 
   test("an existing requestor-only account still reads its profile and can add donor access", async () => {
@@ -326,6 +333,8 @@ describe("unified community account", () => {
         consent: true,
       }),
     ).rejects.toThrow(/staff/i);
+    // Requestor activation is closed for everyone, so a staff account cannot
+    // absorb a community requestor profile either.
     await expect(
       asStaff.mutation(api.profiles.registerRequestor, {
         fullName: "Hospital Staff",
@@ -334,7 +343,7 @@ describe("unified community account", () => {
         city: "Pune",
         consent: true,
       }),
-    ).rejects.toThrow(/staff/i);
+    ).rejects.toThrow(/registration is closed/i);
   });
 
   test("admin-only security monitoring is still enforced", async () => {

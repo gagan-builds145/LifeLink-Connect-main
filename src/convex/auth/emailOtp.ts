@@ -20,7 +20,7 @@ export async function generateVerificationToken(): Promise<string> {
 
 const provider = Email({
   id: "email-otp",
-  maxAge: 60 * 15, // 15 minutes
+  maxAge: 60 * 2, // 2 minutes
   generateVerificationToken,
   async sendVerificationRequest({ identifier: email, token }) {
     await guardOtpRequest(email);
@@ -42,7 +42,7 @@ const provider = Email({
  * code would live for the library default of one hour and be a 32-character
  * token rather than the six digits the form accepts.
  */
-provider.maxAge = 60 * 15;
+provider.maxAge = 60 * 2;
 provider.generateVerificationToken = generateVerificationToken;
 export const emailOtp = provider;
 
@@ -59,7 +59,7 @@ export const emailOtp = provider;
  * without CONVEX_SITE_URL), a best-effort in-isolate limiter still applies.
  */
 const localOtpWindows = new Map<string, number[]>();
-const LOCAL_WINDOW_MS = 15 * 60_000;
+const LOCAL_WINDOW_MS = 2 * 60_000;
 const LOCAL_MAX_REQUESTS = 5;
 
 function localOtpAllow(email: string): boolean {

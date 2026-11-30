@@ -857,7 +857,7 @@ describe("ANN donor ranking: consent, eligibility and idempotency", () => {
         t
           .withIdentity({ subject: String(network.otherHospitalUser) })
           .action(api.donorFallback.escalateRequest, { requestId: network.requestId }),
-      ).rejects.toThrow(/requesting hospital/i);
+      ).rejects.toThrow(/requesting institution/i);
     } finally {
       globalThis.fetch = previousFetch;
     }

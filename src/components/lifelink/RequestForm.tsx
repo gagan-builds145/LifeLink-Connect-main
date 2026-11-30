@@ -29,7 +29,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { DocumentUpload, type UploadedDoc } from "./DocumentUpload";
 
-type Source = "requestor" | "hospital";
+type Source = "hospital" | "blood_bank";
 
 export type CreatedRequest = { id: string; requestId: string };
 
@@ -57,6 +57,7 @@ export function RequestForm({
   onCreated?: (created: CreatedRequest) => void;
 }) {
   const createRequest = useMutation(api.requests.create);
+  const institutionLabel = source === "blood_bank" ? "Blood bank" : "Hospital";
   const [busy, setBusy] = useState(false);
   const [clientRequestId, setClientRequestId] = useState(() => crypto.randomUUID());
   const [error, setError] = useState<string | null>(null);
@@ -128,7 +129,7 @@ export function RequestForm({
         patientName: form.patientName.trim(),
         patientRef: form.patientRef.trim(),
         patientAge: form.patientAge ? Number(form.patientAge) : undefined,
-        hospitalName: form.hospitalName.trim(),
+        hospitalName: form.hospitalName.trim() || defaultHospitalName,
         city: form.city,
         area: form.area.trim() || undefined,
         bloodGroup: form.bloodGroup as (typeof BLOOD_GROUPS)[number],
@@ -272,20 +273,21 @@ export function RequestForm({
             />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="hospital-name">Hospital name</Label>
+            <Label htmlFor="hospital-name">
+              {institutionLabel} name
+            </Label>
             <Input
               id="hospital-name"
               value={form.hospitalName}
               onChange={(e) => set("hospitalName", e.target.value)}
-              placeholder="Verified hospital"
-              disabled={source === "hospital"}
+              placeholder={`Verified ${institutionLabel.toLowerCase()}`}
+              disabled
               required
             />
-            {source === "hospital" && (
-              <p className="text-[10.5px] text-muted-foreground">
-                Filled from your verified hospital profile.
-              </p>
-            )}
+            <p className="text-[10.5px] text-muted-foreground">
+              Taken from your verified {institutionLabel.toLowerCase()} account and cannot be
+              edited here.
+            </p>
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="request-city">City</Label>

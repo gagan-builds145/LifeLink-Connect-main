@@ -150,12 +150,27 @@ export const guardianDocumentStatusValidator = v.union(
   v.literal("expired"),
 );
 
+/**
+ * Application roles.
+ *
+ * `blood_bank` and `red_cross` are distinct identities since the November 2026
+ * role split. A Blood Bank operates one facility (inventory, request
+ * confirmation, ambulance booking); Red Cross is network oversight only and has
+ * no operating permissions.
+ *
+ * `requestor` is a **deprecated legacy value**. It is retained only so
+ * historical accounts, audit rows and profile records keep validating. No
+ * registration path assigns it, no permission grants depend on it, and
+ * `migrations:separateBloodBankRoles` plus the legacy-account route are the
+ * supported retirement path.
+ */
 export const userRoleValidator = v.union(
   v.literal("admin"),
   v.literal("community"),
   v.literal("donor"),
   v.literal("requestor"),
   v.literal("red_cross"),
+  v.literal("blood_bank"),
   v.literal("hospital"),
   v.literal("guardian"),
   v.literal("drone_ops"),
@@ -290,6 +305,31 @@ export const donorInvitationStatusValidator = v.union(
   v.literal("declined"),
   v.literal("expired"),
   v.literal("cancelled"),
+);
+
+/** Institution that raised a blood request. Requestors and Red Cross are not
+ * part of this policy. */
+export const requestingInstitutionTypeValidator = v.union(
+  v.literal("hospital"),
+  v.literal("blood_bank"),
+);
+
+/**
+ * Automated donor call lifecycle. `suppressed` is a deliberate decision not to
+ * call (no consent, opt-out, quiet hours, retry limit, existing decline); it is
+ * never reported as a delivery attempt.
+ */
+export const donorCallStatusValidator = v.union(
+  v.literal("queued"),
+  v.literal("initiated"),
+  v.literal("ringing"),
+  v.literal("answered"),
+  v.literal("completed"),
+  v.literal("failed"),
+  v.literal("no_answer"),
+  v.literal("busy"),
+  v.literal("suppressed"),
+  v.literal("opted_out"),
 );
 
 export const anomalyKindValidator = v.union(

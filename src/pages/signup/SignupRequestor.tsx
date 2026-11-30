@@ -1,150 +1,73 @@
-import { api } from "@/convex/_generated/api";
 import { SignupFrame } from "@/components/lifelink/SignupFrame";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { useAuth } from "@/hooks/use-auth";
-import { CITIES, REQUESTOR_TYPES, REQUESTOR_TYPE_LABELS, type RequestorType } from "@/lib/blood";
-import { useMutation } from "convex/react";
-import { AlertTriangle, Droplets, Loader2, ShieldCheck } from "lucide-react";
-import { useState } from "react";
-import { useNavigate } from "react-router";
-import { toast } from "sonner";
+import { Building2, Droplets, ShieldCheck } from "lucide-react";
+import { Link } from "react-router";
 
+/**
+ * Requestor self-registration is closed.
+ *
+ * Blood requests may only be created by a verified hospital account, so there is
+ * no capability left for a standalone requestor profile to unlock. This route is
+ * kept (rather than deleted) so existing links resolve to a truthful explanation
+ * instead of a 404, and so donors who land here are pointed at what they can
+ * actually do. The backend refuses the same request independently.
+ */
 export default function SignupRequestor() {
-  const { user } = useAuth();
-  const navigate = useNavigate();
-  const register = useMutation(api.profiles.registerRequestor);
-  const [busy, setBusy] = useState(false);
-  const [consent, setConsent] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [form, setForm] = useState({
-    fullName: user?.name ?? "",
-    phone: user?.phone ?? "",
-    requestorType: "family" as RequestorType,
-    city: user?.city ?? "Pune",
-  });
-
   return (
     <SignupFrame
-      eyebrow="Community registration · Requester"
-      title="Add requestor access"
-      description="For patients, family members and authorized representatives. Add requestor access to your verified community account without exposing patient details publicly."
-      asideTitle="A clear request is faster to verify."
-      asideBody="Submit the hospital, blood group, component, units and urgency. Your account can also donate blood. Authorized Red Cross staff review every declaration before stock is committed."
+      eyebrow="Community registration"
+      title="Requestor registration is closed"
+      description="LifeLink now accepts patient blood requests only from verified hospitals. There is nothing to register here."
+      asideTitle="Clinical requests need a clinical account."
+      asideBody="A patient blood request names a patient, a ward and a clinician. To keep that record accurate and accountable, only a hospital account that an administrator has verified can create and submit one."
     >
-      <div className="mb-4 rounded-xl border border-teal-200 bg-teal-50/70 p-3 text-[11px] leading-5 text-teal-900">
-        <span className="flex items-center gap-1.5 font-bold">
-          <ShieldCheck className="size-3.5" />
-          Email verified · passwordless
-        </span>
-        <p className="mt-1 text-teal-800/80">
-          {user?.email ? `${user.email} is verified. ` : "Your verified account is active. "}
-          Request tracking and notifications stay with this account.
-        </p>
-      </div>
-
-      {error && (
-        <Alert variant="destructive" role="alert" className="mb-4">
-          <AlertTriangle className="size-4" />
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
-
-      <form
-        className="space-y-4"
-        noValidate
-        onSubmit={async (event) => {
-          event.preventDefault();
-          setError(null);
-          if (!consent) {
-            setError("Confirm the declaration to continue.");
-            return;
-          }
-          if (!/^\+?\d{10,15}$/.test(form.phone.replace(/[\s()-]/g, ""))) {
-            setError("Enter a valid phone number (10–15 digits).");
-            return;
-          }
-          setBusy(true);
-          try {
-            const result = await register({
-              fullName: form.fullName,
-              phone: form.phone,
-              requestorType: form.requestorType,
-              city: form.city,
-              consent: true,
-            });
-            toast.success(`Requestor access created · ${result.requestorId}`, {
-              description: "You can now submit and track requests from your community account.",
-            });
-            navigate("/community/dashboard", { replace: true });
-          } catch (err) {
-            setError(err instanceof Error ? err.message : "Registration failed.");
-          } finally {
-            setBusy(false);
-          }
-        }}
-      >
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-1.5 sm:col-span-2">
-            <Label htmlFor="requestor-name">Full name</Label>
-            <Input id="requestor-name" value={form.fullName} onChange={(e) => setForm((p) => ({ ...p, fullName: e.target.value }))} placeholder="Your full name" required />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="requestor-phone">Phone</Label>
-            <Input id="requestor-phone" type="tel" value={form.phone} onChange={(e) => setForm((p) => ({ ...p, phone: e.target.value }))} placeholder="+91 98765 43210" required />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="requestor-type">You are the</Label>
-            <Select value={form.requestorType} onValueChange={(v) => setForm((p) => ({ ...p, requestorType: v as RequestorType }))}>
-              <SelectTrigger id="requestor-type" className="w-full"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                {REQUESTOR_TYPES.map((type) => (
-                  <SelectItem key={type} value={type}>{REQUESTOR_TYPE_LABELS[type]}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-1.5 sm:col-span-2">
-            <Label htmlFor="requestor-city">City</Label>
-            <Select value={form.city} onValueChange={(v) => setForm((p) => ({ ...p, city: v }))}>
-              <SelectTrigger id="requestor-city" className="w-full"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                {CITIES.map((city) => <SelectItem key={city} value={city}>{city}</SelectItem>)}
-              </SelectContent>
-            </Select>
-            <p className="text-[10px] text-muted-foreground">This helps route your request to nearby verified sources.</p>
-          </div>
+      <div className="space-y-4">
+        <div className="rounded-xl border border-teal-200 bg-teal-50/70 p-3.5 text-[11px] leading-5 text-teal-900">
+          <span className="flex items-center gap-1.5 font-bold">
+            <ShieldCheck className="size-3.5" />
+            Why this changed
+          </span>
+          <p className="mt-1 text-teal-800/80">
+            Requests submitted outside a hospital could not be verified against a real
+            patient record. Restricting creation to verified hospitals keeps patient
+            data accurate and keeps the audit trail attributable.
+          </p>
         </div>
 
-        <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-primary/15 bg-primary/[0.035] p-3.5">
-          <Checkbox checked={consent} onCheckedChange={(v) => setConsent(v === true)} className="mt-0.5" />
-          <span className="text-[11px] leading-5 text-muted-foreground">
-            I confirm I am submitting on behalf of the patient or as an authorized
-            representative. I understand LifeLink verifies requests, never guarantees
-            availability, and that clinical decisions remain with qualified medical staff.
-            I will only share the minimum patient information necessary.
-          </span>
-        </label>
+        <div className="space-y-2">
+          <p className="text-[11px] font-semibold text-foreground">
+            If you need blood for a patient
+          </p>
+          <p className="text-[11px] leading-5 text-muted-foreground">
+            Ask the treating hospital to raise the request from its LifeLink hospital
+            workspace. You can still search public stock and find donation camps without
+            an account.
+          </p>
+        </div>
 
-        <Button type="submit" className="h-11 w-full gap-2" disabled={busy}>
-          {busy ? <Loader2 className="size-4 animate-spin" /> : <Droplets className="size-4" />}
-          {busy ? "Adding requestor access…" : "Add requestor access"}
-        </Button>
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <Button asChild className="h-11 flex-1 gap-2">
+            <Link to="/signup/hospital">
+              <Building2 className="size-4" />
+              Hospital registration
+            </Link>
+          </Button>
+          <Button asChild variant="outline" className="h-11 flex-1 gap-2">
+            <Link to="/blood-search">
+              <Droplets className="size-4" />
+              Public blood search
+            </Link>
+          </Button>
+        </div>
+
         <p className="text-center text-[10px] leading-5 text-muted-foreground">
-          Next: open your community dashboard and submit a request with hospital details,
-          blood group, component and urgency.
+          Already have a donor account? Open{" "}
+          <Link to="/community/dashboard" className="underline hover:text-foreground">
+            your community dashboard
+          </Link>
+          . Donation remains available to you; request creation does not.
         </p>
-      </form>
+      </div>
     </SignupFrame>
   );
 }

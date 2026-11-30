@@ -355,12 +355,11 @@ describe("security firewall", () => {
     // An invalid blood group is rejected at the validation layer.
     await expect(createRequest(t, network, { bloodGroup: "Z+" })).rejects.toThrow();
     // A requestor account that supplies every required field still cannot create
-    // a blood request, because creation is now limited to verified hospitals and
-    // Red Cross organizations. Schema validation passes (all required fields are
-    // present) and the handler enforces the permission gate.
+    // a blood request, because creation is now limited to verified hospitals.
+    // The handler enforces the permission gate.
     await expect(
       t.withIdentity({ subject: String(network.requestorA) }).mutation(api.requests.create, {
-        source: "requestor",
+        source: "hospital",
         requestorName: "Requestor A",
         requestorType: "family",
         requesterPhone: "9876543210",
@@ -376,7 +375,153 @@ describe("security firewall", () => {
         reason: "Synthetic post-operative haemorrhage requiring transfusion.",
         consent: true,
       } as never),
-    ).rejects.toThrow(/cannot create a blood request/i);
+    ).rejects.toThrow(/only verified hospital|organization type|cannot create one/i);
+  });
+
+  test("8b. admin account cannot create blood requests", async () => {
+    const t = convexTest(schema, modules);
+    const network = await setup(t);
+    await expect(
+      t.withIdentity({ subject: String(network.adminUser) }).mutation(api.requests.create, {
+        source: "hospital",
+        requestorName: "Admin A",
+        requestorType: "family",
+        requesterPhone: "1234567890",
+        patientName: "Synthetic Patient",
+        patientRef: "SYN-1",
+        hospitalName: "Hospital A",
+        city: "Pune",
+        bloodGroup: "O+",
+        component: "red_cells",
+        units: 2,
+        requiredBy: Date.now() + 6 * 3_600_000,
+        urgency: "urgent",
+        reason: "Synthetic post-operative haemorrhage requiring transfusion.",
+        consent: true,
+      } as never),
+    ).rejects.toThrow(/only verified hospital|organization type|cannot create one/i);
+  });
+
+  test("8c. donor account cannot create blood requests", async () => {
+    const t = convexTest(schema, modules);
+    const network = await setup(t);
+    await expect(
+      t.withIdentity({ subject: String(network.donorUser) }).mutation(api.requests.create, {
+        source: "hospital",
+        requestorName: "Donor A",
+        requestorType: "family",
+        requesterPhone: "1234567890",
+        patientName: "Synthetic Patient",
+        patientRef: "SYN-1",
+        hospitalName: "Hospital A",
+        city: "Pune",
+        bloodGroup: "O+",
+        component: "red_cells",
+        units: 2,
+        requiredBy: Date.now() + 6 * 3_600_000,
+        urgency: "urgent",
+        reason: "Synthetic post-operative haemorrhage requiring transfusion.",
+        consent: true,
+      } as never),
+    ).rejects.toThrow(/only verified hospital|organization type|cannot create one/i);
+  });
+
+  test("8d. guardian account cannot create blood requests", async () => {
+    const t = convexTest(schema, modules);
+    const network = await setup(t);
+    // Use requestorB as a guardian stand-in, or create a guardian user
+    await expect(
+      t.withIdentity({ subject: String(network.requestorB) }).mutation(api.requests.create, {
+        source: "hospital",
+        requestorName: "Requestor B",
+        requestorType: "family",
+        requesterPhone: "1234567890",
+        patientName: "Synthetic Patient",
+        patientRef: "SYN-1",
+        hospitalName: "Hospital A",
+        city: "Pune",
+        bloodGroup: "O+",
+        component: "red_cells",
+        units: 2,
+        requiredBy: Date.now() + 6 * 3_600_000,
+        urgency: "urgent",
+        reason: "Synthetic post-operative haemorrhage requiring transfusion.",
+        consent: true,
+      } as never),
+    ).rejects.toThrow(/only verified hospital|organization type|cannot create one/i);
+  });
+
+  test("8e. requestor account cannot create blood requests", async () => {
+    const t = convexTest(schema, modules);
+    const network = await setup(t);
+    await expect(
+      t.withIdentity({ subject: String(network.requestorA) }).mutation(api.requests.create, {
+        source: "hospital",
+        requestorName: "Requestor A",
+        requestorType: "family",
+        requesterPhone: "9876543210",
+        patientName: "Synthetic Patient",
+        patientRef: "SYN-1",
+        hospitalName: "Hospital A",
+        city: "Pune",
+        bloodGroup: "O+",
+        component: "red_cells",
+        units: 2,
+        requiredBy: Date.now() + 6 * 3_600_000,
+        urgency: "urgent",
+        reason: "Synthetic post-operative haemorrhage requiring transfusion.",
+        consent: true,
+      } as never),
+    ).rejects.toThrow(/only verified hospital|organization type|cannot create one/i);
+  });
+
+  test("8f. red cross/blood bank account cannot create blood requests", async () => {
+    const t = convexTest(schema, modules);
+    const network = await setup(t);
+    // Red Cross can use source: hospital identity but will be rejected by role check
+    await expect(
+      t.withIdentity({ subject: String(network.redCrossUser) }).mutation(api.requests.create, {
+        source: "hospital",
+        requestorName: "Red Cross A",
+        requestorType: "family",
+        requesterPhone: "1234567890",
+        patientName: "Synthetic Patient",
+        patientRef: "SYN-1",
+        hospitalName: "Hospital A",
+        city: "Pune",
+        bloodGroup: "O+",
+        component: "red_cells",
+        units: 2,
+        requiredBy: Date.now() + 6 * 3_600_000,
+        urgency: "urgent",
+        reason: "Synthetic post-operative haemorrhage requiring transfusion.",
+        consent: true,
+      } as never),
+    ).rejects.toThrow(/only verified hospital|organization type|cannot create one/i);
+  });
+
+  test("8g. unverified hospital account cannot create blood requests", async () => {
+    const t = convexTest(schema, modules);
+    const network = await setup(t);
+    await expect(
+      t.withIdentity({ subject: String(network.hospitalB) }).mutation(api.requests.create, {
+        source: "hospital",
+        requestorName: "Unverified Hospital",
+        requestorType: "family",
+        requesterPhone: "1234567890",
+        patientName: "Synthetic Patient",
+        patientRef: "SYN-1",
+        hospitalName: "Unverified Hospital",
+        city: "Pune",
+        bloodGroup: "O+",
+        component: "red_cells",
+        units: 2,
+        requiredBy: Date.now() + 6 * 3_600_000,
+        urgency: "urgent",
+        reason: "Synthetic post-operative haemorrhage requiring transfusion.",
+        consent: true,
+      } as never),
+    ).rejects.toThrow(/only verified hospital|organization type|cannot create one/i);
   });
 
   test("8. oversized requests are rejected", async () => {

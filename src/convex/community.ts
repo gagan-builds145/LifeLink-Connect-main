@@ -43,6 +43,13 @@ type ActivityItem = {
   detail: string | null;
   status: string | null;
   at: number;
+  /**
+   * Monotonic insertion order from the database clock, used only to break
+   * `at` ties deterministically. Two events in the same millisecond previously
+   * fell back to comparing opaque document ids, which has no chronological
+   * meaning and made the feed order flaky.
+   */
+  seq?: number;
   href: string | null;
   requestCode: string | null;
 };
@@ -294,13 +301,18 @@ async function collectActivity(ctx: QueryCtx, userId: Id<"users">): Promise<Acti
       detail: entry.detail ?? null,
       status: null,
       at: entry.createdAt,
+      seq: entry._creationTime,
       href: "/community/dashboard?section=settings",
       requestCode: null,
     });
   }
 
-  // Most-recent-first, with a stable tie-break so React keys stay put.
-  items.sort((a, b) => b.at - a.at || a.id.localeCompare(b.id));
+  // Most-recent-first. Equal timestamps are ordered by the database insertion
+  // clock (never by document id), so the feed is deterministic and React keys
+  // stay put.
+  items.sort(
+    (a, b) => b.at - a.at || (b.seq ?? 0) - (a.seq ?? 0) || a.id.localeCompare(b.id),
+  );
   return items;
 }
 

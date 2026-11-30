@@ -1,8 +1,7 @@
 import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
 import { useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
-import { Copy, Check, ShieldCheck } from "lucide-react";
+import { Copy, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 
 interface LifeLinkIdBadgeProps {

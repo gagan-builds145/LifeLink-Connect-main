@@ -107,7 +107,7 @@ export async function canAccessRequest(
   request: Doc<"bloodRequests">,
 ): Promise<boolean> {
   const role = roleOf(user);
-  if (role === "admin" || role === "red_cross") return true;
+  if (role === "admin" || role === "red_cross" || role === "blood_bank") return true;
   if (request.createdByUserId === user._id) return true;
   if (
     role === "hospital" &&

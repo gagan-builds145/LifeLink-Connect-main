@@ -7,6 +7,7 @@ import { ConvexAuthProvider } from "@convex-dev/auth/react";
 import { ConvexReactClient } from "convex/react";
 import { useAuth } from "@/hooks/use-auth";
 import { resolveHomeRoute } from "@/lib/home-routing";
+import { isAuthInProgress } from "@/lib/auth-progress";
 import React, { StrictMode, createContext, useContext, useEffect, lazy, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router";
@@ -56,6 +57,7 @@ function HomeRoute() {
     isLoading,
     isAuthenticated,
     role: user?.role,
+    authInProgress: isAuthInProgress(),
   });
 
   if (decision.type === "loading") return <RouteLoading />;
@@ -351,7 +353,21 @@ createRoot(document.getElementById("root")!).render(
                     title="Authorized Red Cross staff only"
                     description="Verification, inventory, camps, donor records and the audit trail require a verified Red Cross account."
                   >
-                    <RequireRole roles={["red_cross", "admin"]}>
+                    <RequireRole roles={["blood_bank", "red_cross", "admin"]}>
+                      <RedCrossDashboard />
+                    </RequireRole>
+                  </RequireAuth>
+                }
+              />
+              <Route
+                path="/blood-bank/dashboard"
+                element={
+                  <RequireAuth
+                    redirectImmediately
+                    title="Sign in to your blood bank workspace"
+                    description="Request confirmation, inventory, camps and the audit trail require a verified Blood Bank account."
+                  >
+                    <RequireRole roles={["blood_bank"]}>
                       <RedCrossDashboard />
                     </RequireRole>
                   </RequireAuth>
@@ -379,10 +395,18 @@ createRoot(document.getElementById("root")!).render(
                   <RequireAuth
                     redirectImmediately
                     title="Sign in to book an ambulance"
-                    description="Donors, hospitals and blood banks can book and track an ambulance from one shared dispatch system."
+                    description="Donors, guardians, hospitals and blood banks can book and track an ambulance from one shared dispatch system."
                   >
+                    {/* Admin is deliberately excluded: oversight only. */}
                     <RequireRole
-                      roles={["community", "donor", "requestor", "hospital", "red_cross", "admin"]}
+                      roles={[
+                        "community",
+                        "donor",
+                        "requestor",
+                        "hospital",
+                        "blood_bank",
+                        "guardian",
+                      ]}
                     >
                       <AmbulanceBooking />
                     </RequireRole>
@@ -414,7 +438,7 @@ createRoot(document.getElementById("root")!).render(
                     title="Sign in to open the supply command"
                     description="Autonomous allocation, transfers and donor fallback require verified hospital, blood-bank or Red Cross access."
                   >
-                    <RequireRole roles={["hospital", "red_cross", "admin"]}>
+                    <RequireRole roles={["hospital", "blood_bank", "red_cross", "admin"]}>
                       <SupplyCommand />
                     </RequireRole>
                   </RequireAuth>
@@ -428,7 +452,7 @@ createRoot(document.getElementById("root")!).render(
                     title="Sign in to view drone operations"
                     description="Simulated mission control is available to verified facility staff and drone operations managers."
                   >
-                    <RequireRole roles={["drone_ops", "admin", "hospital", "red_cross"]}>
+                    <RequireRole roles={["drone_ops", "admin", "hospital", "blood_bank", "red_cross"]}>
                       <DroneOps />
                     </RequireRole>
                   </RequireAuth>

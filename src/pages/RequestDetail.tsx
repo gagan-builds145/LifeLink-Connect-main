@@ -3,6 +3,7 @@ import type { Id } from "@/convex/_generated/dataModel";
 import { SiteFooter } from "@/components/lifelink/SiteFooter";
 import { SiteHeader } from "@/components/lifelink/SiteHeader";
 import { MatchingPanel } from "@/components/lifelink/MatchingPanel";
+import { DonorCallPanel } from "@/components/lifelink/DonorCallPanel";
 import { RequestTimeline } from "@/components/lifelink/RequestTimeline";
 import {
   BloodGroupChip,
@@ -79,7 +80,8 @@ export default function RequestDetail() {
   const me = useQuery(api.profiles.me);
   const role = (me?.user.role ?? user?.role ?? "user") as string;
 
-  const isRedCross = role === "red_cross" || role === "admin";
+  const isRedCross =
+    role === "red_cross" || role === "blood_bank" || role === "admin";
   const isHospital = role === "hospital";
 
   const batches = useQuery(
@@ -438,6 +440,8 @@ export default function RequestDetail() {
 
           <aside className="space-y-4">
             {full && <MatchingPanel requestId={request._id} />}
+
+            {full && <DonorCallPanel requestId={request._id} />}
 
             {!full && detail.contactUnlocked && (
               <section className="rounded-2xl border border-teal-200 bg-teal-50/60 p-4">

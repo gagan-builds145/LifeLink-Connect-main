@@ -44,6 +44,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
+import { RequestForm } from "@/components/lifelink/RequestForm";
 import { useAuth } from "@/hooks/use-auth";
 import {
   BLOOD_GROUPS,
@@ -99,7 +100,7 @@ import {
 } from "recharts";
 import { toast } from "sonner";
 
-type Tab = "overview" | "requests" | "inventory" | "camps" | "donors" | "audit";
+type Tab = "overview" | "requests" | "new" | "inventory" | "camps" | "donors" | "audit";
 
 const today = () => new Date().toISOString().slice(0, 10);
 const plusDays = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
@@ -601,9 +602,16 @@ export default function RedCrossDashboard() {
       .filter((r) => (search ? [r.requestId, r.hospitalName, r.city, r.patientRef].join(" ").toLowerCase().includes(search) : true));
   }, [requests, requestFilter, urgencyFilter, requestSearch]);
 
+  // Only a verified blood bank raises its own requests. A Red Cross branch is
+  // oversight and cannot create one.
+  const isBloodBank = org?.type === "blood_bank";
+
   const navItems = [
     { key: "overview", label: "Overview & analytics", icon: BarChart3 },
     { key: "requests", label: "Request verification", icon: ClipboardCheck, badge: analytics?.kpis.pendingVerification },
+    ...(isBloodBank
+      ? [{ key: "new", label: "New blood request", icon: ClipboardCheck }]
+      : []),
     { key: "inventory", label: "Blood inventory", icon: Droplets, badge: alerts?.lowStock.length },
     { key: "camps", label: "Donation camps", icon: CalendarHeart },
     { key: "donors", label: "Donors & donations", icon: Users },
@@ -889,6 +897,31 @@ export default function RedCrossDashboard() {
         </div>
       )}
 
+      {tab === "new" && isBloodBank && (
+        <section className="rounded-2xl border border-border bg-card p-5 sm:p-6">
+          <h2 className="font-display text-xl font-extrabold">Submit a blood bank request</h2>
+          <p className="mt-1 text-[12px] leading-5 text-muted-foreground">
+            The request is created against your verified blood bank organization and enters the
+            common verification queue. Donors are invited through the same workflow hospitals use.
+          </p>
+          <div className="mt-4 flex items-center gap-2 rounded-xl border border-teal-200 bg-teal-50/70 p-3 text-[11px] text-teal-900">
+            <Building2 className="size-4 shrink-0" />
+            Submitting as <strong>{org?.name}</strong> ({org?.orgId}) · {org?.city}
+          </div>
+          <div className="mt-5">
+            <RequestForm
+              source="blood_bank"
+              defaultHospitalName={org?.name ?? ""}
+              defaultCity={org?.city ?? "Pune"}
+              defaultRequestorName={org?.contactPerson ?? user?.name ?? ""}
+              defaultPhone={org?.phone ?? ""}
+              defaultEmail={org?.email ?? user?.email ?? ""}
+              onCreated={() => setTab("requests")}
+            />
+          </div>
+        </section>
+      )}
+
       {tab === "requests" && (
         <div className="mt-4 space-y-4">
           <div className="rounded-2xl border border-border bg-card p-4">
@@ -975,7 +1008,7 @@ export default function RedCrossDashboard() {
                         </TableCell>
                         <TableCell className="text-right">
                           <div className="flex justify-end gap-1.5">
-                            {r.status === "pending" && (
+                            {r.status === "pending" && !isBloodBank && (
                               <Button
                                 size="sm"
                                 variant="outline"

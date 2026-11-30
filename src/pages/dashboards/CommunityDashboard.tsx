@@ -5,7 +5,6 @@ import {
   SkeletonCards,
   SkeletonPanel,
 } from "@/components/lifelink/community/shared";
-import { useAuth } from "@/hooks/use-auth";
 import { useQuery } from "convex/react";
 import {
   Activity,
@@ -68,7 +67,6 @@ export default function CommunityDashboard() {
     ? (rawSection as SectionKey)
     : "overview";
 
-  const { user } = useAuth();
   const me = useQuery(api.profiles.me);
   const overview = useQuery(api.community.overview);
 
@@ -149,17 +147,7 @@ export default function CommunityDashboard() {
             {section === "overview" && <OverviewSection onNavigate={go} />}
             {section === "donate" && <DonateSection donor={me?.donor ?? null} onNavigate={go} />}
             {section === "request" && (
-              <RequestSection
-                requestor={me?.requestor ?? null}
-                user={
-                  me?.user ?? {
-                    name: user?.name ?? null,
-                    email: user?.email ?? null,
-                    city: user?.city ?? null,
-                  }
-                }
-                onNavigate={go}
-              />
+              <RequestSection requestor={me?.requestor ?? null} onNavigate={go} />
             )}
             {section === "activities" && <ActivitySection onNavigate={go} />}
             {section === "settings" && me && <SettingsSection me={me} onNavigate={go} />}

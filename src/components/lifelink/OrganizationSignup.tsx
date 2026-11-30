@@ -20,11 +20,11 @@ import { useState } from "react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
 
-export function OrganizationSignup({ type }: { type: "red_cross" | "hospital" }) {
+export function OrganizationSignup({ type }: { type: "blood_bank" | "hospital" }) {
   const { user } = useAuth();
   const navigate = useNavigate();
   const register = useMutation(api.profiles.registerOrganization);
-  const isRedCross = type === "red_cross";
+  const isBloodBank = type === "blood_bank";
   const [busy, setBusy] = useState(false);
   const [consent, setConsent] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -41,24 +41,24 @@ export function OrganizationSignup({ type }: { type: "red_cross" | "hospital" })
   const set = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) =>
     setForm((prev) => ({ ...prev, [key]: value }));
 
-  const dashboard = isRedCross ? "/red-cross/dashboard" : "/hospital/dashboard";
+  const dashboard = isBloodBank ? "/blood-bank/dashboard" : "/hospital/dashboard";
 
   return (
     <SignupFrame
-      eyebrow={isRedCross ? "Blood bank authorization" : "Hospital authorization"}
-      title={isRedCross ? "Register a verified blood bank" : "Register a verified hospital"}
+      eyebrow={isBloodBank ? "Blood bank authorization" : "Hospital authorization"}
+      title={isBloodBank ? "Register a verified blood bank" : "Register a verified hospital"}
       description={
-        isRedCross
+        isBloodBank
           ? "Blood bank accounts verify requests, manage shared inventory and camps, and record dispatch against the common ledger."
           : "Hospital accounts can submit patient-linked requests, view reported partner availability and confirm receipt."
       }
       asideTitle={
-        isRedCross
+        isBloodBank
           ? "Administrative access is earned, not selected."
           : "Hospital access is verified before any patient request."
       }
       asideBody={
-        isRedCross
+        isBloodBank
           ? "Your role is attached server-side to this verified organization account. Every inventory or status change you make is recorded in the audit log."
           : "A hospital account is linked to one organization and can only see its own requests or requests assigned to it. Receipt confirmation is restricted to the receiving hospital."
       }
@@ -93,7 +93,7 @@ export function OrganizationSignup({ type }: { type: "red_cross" | "hospital" })
               area: form.area.trim() || undefined,
               consent: true,
             });
-            toast.success(`${isRedCross ? "Branch" : "Hospital"} registered · ${result.orgId}`, {
+            toast.success(`${isBloodBank ? "Blood bank" : "Hospital"} registered · ${result.orgId}`, {
               description: "The organization is verified and linked to your account. All actions are audit logged.",
             });
             navigate(dashboard, { replace: true });
@@ -106,8 +106,8 @@ export function OrganizationSignup({ type }: { type: "red_cross" | "hospital" })
       >
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5 sm:col-span-2">
-            <Label htmlFor="org-name">{isRedCross ? "Branch name" : "Hospital name"}</Label>
-            <Input id="org-name" value={form.name} onChange={(e) => set("name", e.target.value)} placeholder={isRedCross ? "e.g. Red Cross Society — Pune Branch" : "e.g. City General Hospital"} required />
+            <Label htmlFor="org-name">{isBloodBank ? "Blood bank name" : "Hospital name"}</Label>
+            <Input id="org-name" value={form.name} onChange={(e) => set("name", e.target.value)} placeholder={isBloodBank ? "e.g. Sanjeevani Blood Bank, Pune" : "e.g. City General Hospital"} required />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="org-contact">Contact person</Label>
@@ -153,7 +153,7 @@ export function OrganizationSignup({ type }: { type: "red_cross" | "hospital" })
 
         <Button type="submit" className="h-11 w-full gap-2" disabled={busy}>
           {busy ? <Loader2 className="size-4 animate-spin" /> : <Building2 className="size-4" />}
-          {busy ? "Registering…" : `Register ${isRedCross ? "branch" : "hospital"}`}
+          {busy ? "Registering…" : `Register ${isBloodBank ? "blood bank" : "hospital"}`}
         </Button>
         <p className="text-center text-[10px] leading-5 text-muted-foreground">
           Already registered your organization?{" "}

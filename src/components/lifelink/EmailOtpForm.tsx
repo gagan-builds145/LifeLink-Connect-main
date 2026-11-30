@@ -5,6 +5,12 @@ import { Input } from "@/components/ui/input";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/hooks/use-auth";
+import {
+  clearAuthProgress,
+  readAuthProgress,
+  resendSecondsRemaining,
+  startAuthProgress,
+} from "@/lib/auth-progress";
 import { cn } from "@/lib/utils";
 import { useMutation } from "convex/react";
 import { ArrowLeft, ArrowRight, Loader2, Mail, ShieldCheck } from "lucide-react";
@@ -35,13 +41,19 @@ export function EmailOtpForm({
   const { signIn, isAuthenticated, isLoading: authLoading } = useAuth();
   const navigate = useNavigate();
   const checkLoginEmail = useMutation(api.authGate.checkLoginEmail);
-  const [step, setStep] = useState<"email" | "code">("email");
-  const [email, setEmail] = useState("");
+  // A code screen interrupted by a refresh, "home" navigation or app re-open is
+  // restored from the authentication-in-progress marker. The marker never holds
+  // the code itself, so the visitor still has to enter it.
+  const [restoredProgress] = useState(() => readAuthProgress());
+  const [step, setStep] = useState<"email" | "code">(restoredProgress ? "code" : "email");
+  const [email, setEmail] = useState(restoredProgress?.email ?? "");
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [emailError, setEmailError] = useState<string | null>(null);
-  const [resendIn, setResendIn] = useState(0);
+  const [resendIn, setResendIn] = useState(() =>
+    restoredProgress ? resendSecondsRemaining(restoredProgress) : 0,
+  );
 
   useEffect(() => {
     if (!resendIn) return;
@@ -90,6 +102,9 @@ export function EmailOtpForm({
       await signIn("email-otp", formData);
       setEmail(address);
       setStep("code");
+      // From here on the visitor is inside the authentication flow: "home"
+      // navigation must return to this code screen, not the landing page.
+      startAuthProgress(address);
       setResendIn(45);
       toast(isResend ? "New code requested" : "Verification code requested", {
         description: "If the email service is configured, a 6-digit code is on its way. It expires in 15 minutes.",
@@ -113,6 +128,9 @@ export function EmailOtpForm({
       formData.set("email", email);
       formData.set("code", value);
       await signIn("email-otp", formData);
+      // Verified: the provider is now the source of truth and the in-progress
+      // marker has served its purpose.
+      clearAuthProgress();
       toast.success("Signed in securely");
       if (onVerified) onVerified();
       else navigate(redirectTo, { replace: true });
@@ -244,9 +262,11 @@ export function EmailOtpForm({
               type="button"
               className="inline-flex items-center gap-1.5 font-medium text-muted-foreground hover:text-foreground"
               onClick={() => {
+                clearAuthProgress();
                 setStep("email");
                 setCode("");
                 setError(null);
+                setResendIn(0);
               }}
               disabled={busy}
             >
@@ -268,6 +288,23 @@ export function EmailOtpForm({
               Recover access
             </Link>
           </p>
+          <button
+            type="button"
+            className="mx-auto block text-[11.5px] font-medium text-muted-foreground hover:text-foreground"
+            disabled={busy}
+            onClick={() => {
+              // Explicit exit from authentication. Nothing secret is stored, so
+              // cancelling only clears the marker and returns to public home.
+              clearAuthProgress();
+              setStep("email");
+              setCode("");
+              setError(null);
+              setResendIn(0);
+              navigate("/", { replace: true });
+            }}
+          >
+            Cancel sign-in and return home
+          </button>
         </div>
       )}
     </div>

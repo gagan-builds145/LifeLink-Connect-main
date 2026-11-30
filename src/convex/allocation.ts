@@ -119,6 +119,7 @@ async function resolveNeed(
     const canView =
       role === "admin" ||
       role === "red_cross" ||
+      role === "blood_bank" ||
       (user.organizationId != null && request.hospitalOrgId === user.organizationId);
     if (!canView) throw new Error("You are not authorized to allocate for this request.");
     const requesterOrg = request.hospitalOrgId
@@ -369,7 +370,7 @@ export const currentAllocationActor = internalQuery({
     const request = await ctx.db.get(args.requestId);
     if (!request) throw new Error("Request not found.");
     if (roleOf(user) !== "admin" && user.organizationId !== request.hospitalOrgId) {
-      throw new Error("Only the requesting hospital can run automatic allocation.");
+      throw new Error("Only the requesting institution can run automatic allocation.");
     }
     return { actorUserId: user._id };
   },
@@ -402,19 +403,10 @@ export const autoAllocateCore = internalMutation({
     const request = resolved.request!;
     const role = roleOf(user);
     if (role !== "admin" && user.organizationId !== request.hospitalOrgId) {
-      throw new Error("Only the requesting hospital can run automatic allocation.");
+      throw new Error("Only the requesting institution can run automatic allocation.");
     }
     if (!OPEN_FOR_ALLOCATION.has(request.status)) {
       throw new Error("This request is already closed or fulfilled.");
-    }
-    if (
-      request.source === "requestor" &&
-      request.status !== "approved" &&
-      request.status !== "partially_fulfilled"
-    ) {
-      throw new Error(
-        "Patient-originated requests must be verified before stock is reserved. Institutional reserves do not bypass that check.",
-      );
     }
     if (!resolved.requesterOrg) {
       throw new Error("The requesting facility could not be resolved.");

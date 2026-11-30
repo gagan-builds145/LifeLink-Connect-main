@@ -10,24 +10,18 @@ import {
 } from "@/components/ui/dropdown-menu";
 import logo from "@/assets/logo.svg";
 import { useAuth } from "@/hooks/use-auth";
-import { resolveLogoHref } from "@/lib/home-routing";
-import { isAuthInProgress } from "@/lib/auth-progress";
+import { LANDING_ROUTE } from "@/lib/home-routing";
 import { Home, LogOut } from "lucide-react";
 import { useNavigate } from "react-router";
 import { LogoutDialog, useLogoutConfirmation } from "./lifelink/LogoutConfirmation";
 
 export function LogoDropdown() {
-  const { isAuthenticated, user } = useAuth();
+  const { isAuthenticated } = useAuth();
   const logout = useLogoutConfirmation();
   const navigate = useNavigate();
-  const homeHref = resolveLogoHref({
-    isAuthenticated,
-    role: user?.role,
-    authInProgress: isAuthInProgress(),
-  });
 
   const handleGoHome = () => {
-    navigate(homeHref);
+    navigate(LANDING_ROUTE, { state: { landing: true } });
   };
 
   return (
@@ -47,7 +41,7 @@ export function LogoDropdown() {
       <DropdownMenuContent align="start" className="w-48">
         <DropdownMenuItem onClick={handleGoHome} className="cursor-pointer">
           <Home className="mr-2 h-4 w-4" />
-          {isAuthenticated ? "Dashboard" : "Landing Page"}
+          Landing Page
         </DropdownMenuItem>
         {isAuthenticated && (
           <>

@@ -1,6 +1,4 @@
-import { useAuth } from "@/hooks/use-auth";
-import { resolveLogoHref } from "@/lib/home-routing";
-import { isAuthInProgress } from "@/lib/auth-progress";
+import { LANDING_ROUTE } from "@/lib/home-routing";
 import { cn } from "@/lib/utils";
 import { Link } from "react-router";
 
@@ -44,18 +42,11 @@ export function LifeLinkLogo({
   compact?: boolean;
   onDark?: boolean;
 }) {
-  const { isAuthenticated, user } = useAuth();
-  const href = resolveLogoHref({
-    isAuthenticated,
-    role: user?.role,
-    authInProgress: isAuthInProgress(),
-  });
-  const signedInWithWorkspace = href !== "/";
-
   return (
     <Link
-      to={href}
-      aria-label={signedInWithWorkspace ? "LifeLink dashboard" : "LifeLink home"}
+      to={LANDING_ROUTE}
+      state={{ landing: true }}
+      aria-label="LifeLink home"
       className={cn(
         "group inline-flex items-center gap-2.5 outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-2 rounded-lg",
         className,

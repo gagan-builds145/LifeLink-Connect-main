@@ -41,7 +41,9 @@ describe("home route and logo decisions", () => {
       expect(
         resolveHomeRoute({ isLoading: false, isAuthenticated: true, role }),
       ).toEqual({ type: "redirect", to: destination });
-      expect(resolveLogoHref({ isAuthenticated: true, role })).toBe(destination);
+      // The app icon is a home control: it always goes to the landing page,
+      // regardless of the signed-in role.
+      expect(resolveLogoHref()).toBe("/");
     }
   });
 
@@ -58,7 +60,7 @@ describe("home route and logo decisions", () => {
     expect(
       resolveHomeRoute({ isLoading: false, isAuthenticated: false }),
     ).toEqual({ type: "landing" });
-    expect(resolveLogoHref({ isAuthenticated: false })).toBe("/");
+    expect(resolveLogoHref()).toBe("/");
     expect(
       resolveHomeRoute({ isLoading: false, isAuthenticated: true, role: "user" }),
     ).toEqual({ type: "redirect", to: "/signup" });

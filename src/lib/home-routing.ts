@@ -41,17 +41,18 @@ export function resolveHomeRoute(input: {
 /** Where the sign-in / code screen lives. */
 export const AUTH_ROUTE = "/login";
 
+/** Where the app icon always points: the public landing page. */
+export const LANDING_ROUTE = "/";
+
 /**
- * Shared logo destination: dashboard when signed in, the code screen while a
- * sign-in is in progress, public home otherwise.
+ * Shared logo destination.
+ *
+ * The app icon is a "home" control, not a workspace shortcut: clicking it from
+ * any screen returns the visitor to the public landing page. The click carries
+ * an explicit landing intent in router state so `HomeRoute` renders the public
+ * page even for a signed-in visitor, instead of redirecting them straight back
+ * to the dashboard they were already on.
  */
-export function resolveLogoHref(input: {
-  isAuthenticated: boolean;
-  role?: string | null;
-  authInProgress?: boolean;
-}): string {
-  if (input.isAuthenticated && hasDashboardRole(input.role)) {
-    return dashboardPathForRole(input.role);
-  }
-  return input.authInProgress ? AUTH_ROUTE : "/";
+export function resolveLogoHref(): string {
+  return LANDING_ROUTE;
 }

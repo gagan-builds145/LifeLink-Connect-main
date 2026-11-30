@@ -53,15 +53,21 @@ const NotFound = lazy(() => import("./pages/NotFound.tsx"));
  */
 function HomeRoute() {
   const { isLoading, isAuthenticated, user } = useAuth();
+  const location = useLocation();
   const decision = resolveHomeRoute({
     isLoading,
     isAuthenticated,
     role: user?.role,
     authInProgress: isAuthInProgress(),
   });
+  // The app icon links here with an explicit landing intent, so a signed-in
+  // visitor who asks for the public page gets it instead of being redirected
+  // back to the dashboard they just left.
+  const wantsLanding =
+    (location.state as { landing?: boolean } | null)?.landing === true;
 
   if (decision.type === "loading") return <RouteLoading />;
-  if (decision.type === "landing") return <Landing />;
+  if (wantsLanding || decision.type === "landing") return <Landing />;
   return <Navigate to={decision.to} replace />;
 }
 

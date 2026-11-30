@@ -60,7 +60,7 @@ describe("home navigation: public, in-progress and authenticated", () => {
     expect(resolveHomeRoute({ isLoading: false, isAuthenticated: false })).toEqual({
       type: "landing",
     });
-    expect(resolveLogoHref({ isAuthenticated: false })).toBe("/");
+    expect(resolveLogoHref()).toBe("/");
   });
 
   test("while the provider is restoring a session nothing is decided", () => {
@@ -79,7 +79,10 @@ describe("home navigation: public, in-progress and authenticated", () => {
       authInProgress: isAuthInProgress(),
     });
     expect(decision).toEqual({ type: "redirect", to: "/login" });
-    expect(resolveLogoHref({ isAuthenticated: false, authInProgress: true })).toBe("/login");
+    // The app icon is an explicit request for the public page, so it goes to
+    // the landing page even mid-flow rather than trapping the visitor on the
+    // code screen.
+    expect(resolveLogoHref()).toBe("/");
   });
 
   test("after verification home goes to the role dashboard", () => {
@@ -95,9 +98,7 @@ describe("home navigation: public, in-progress and authenticated", () => {
       }),
     ).toEqual({ type: "redirect", to: "/hospital/dashboard" });
 
-    expect(
-      resolveLogoHref({ isAuthenticated: true, role: "blood_bank", authInProgress: false }),
-    ).toBe("/blood-bank/dashboard");
+    expect(resolveLogoHref()).toBe("/");
   });
 
   test("every dashboard role resolves to a real path", () => {

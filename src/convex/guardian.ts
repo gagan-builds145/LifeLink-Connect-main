@@ -26,7 +26,18 @@ import {
 } from "../lib/guardian";
 import { ageFromDob } from "../lib/blood";
 
-const APPLICANT_ROLES = ["community", "donor", "requestor", "guardian"] as const;
+// `requestor` is absent on purpose: Requestor is retired and may not apply for
+// Guardian onboarding. Existing Guardian profiles are unaffected.
+const APPLICANT_ROLES = ["community", "donor", "guardian"] as const;
+// Retired identities that may not start a Guardian application at all.
+const GUARDIAN_REFUSED_ROLES = [
+  "admin",
+  "red_cross",
+  "blood_bank",
+  "hospital",
+  "drone_ops",
+  "requestor",
+];
 const EDITABLE_STATUSES = ["DRAFT", "REJECTED", "RESUBMISSION_REQUIRED"] as const;
 
 const driverValidator = v.object({
@@ -704,8 +715,8 @@ export const registerExistingDonor = mutation({
     await enforceRateLimit(ctx, `guardian-link:${user._id}`, 10);
     const existing = await profileFor(ctx, user._id);
     if (existing) throw new Error("A Guardian profile already exists for this account.");
-    if (["admin", "red_cross", "hospital", "drone_ops"].includes(user.role ?? "user")) {
-      throw new Error("Staff accounts cannot register as ambulance Guardians.");
+    if (GUARDIAN_REFUSED_ROLES.includes(user.role ?? "user")) {
+      throw new Error("Staff and retired accounts cannot register as ambulance Guardians.");
     }
     const donorId = args.donorId.trim().toUpperCase();
     if (!/^LL-D-\d{4,}$/.test(donorId)) {

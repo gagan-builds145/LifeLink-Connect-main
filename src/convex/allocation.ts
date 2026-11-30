@@ -1346,6 +1346,8 @@ export const grantDroneOps = mutation({
     if (!user) {
       throw new Error("No LifeLink account uses that email. Ask them to register first.");
     }
+    // A deny list, deliberately kept: a retired `requestor` account is refused
+    // here so the role can never be promoted back into an acting workspace.
     if (["community", "donor", "requestor"].includes(user.role ?? "")) {
       throw new Error("Convert only staff or new accounts to drone operations.");
     }

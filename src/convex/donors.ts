@@ -158,8 +158,9 @@ export const setBloodGroup = mutation({
     bloodGroup: bloodGroupValidator,
     note: v.optional(v.string()),
   },
+  // No `requestor`: Requestor is retired and cannot edit a donor profile.
   handler: async (ctx, args) => {
-    const user = await requireRole(ctx, ["community", "donor", "requestor"]);
+    const user = await requireRole(ctx, ["community", "donor"]);
     const donor = await getDonorProfile(ctx, user._id);
     if (!donor) throw new Error("Activate your donor profile before selecting a blood group.");
     if (donor.bloodGroupSource === "medical_verified") {
@@ -207,7 +208,7 @@ export const setBloodGroup = mutation({
 export const bloodGroupHistory = query({
   args: {},
   handler: async (ctx) => {
-    const user = await requireRole(ctx, ["community", "donor", "requestor"]);
+    const user = await requireRole(ctx, ["community", "donor"]);
     const donor = await getDonorProfile(ctx, user._id);
     if (!donor) return [];
     const rows = await ctx.db

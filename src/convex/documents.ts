@@ -17,6 +17,23 @@ const ALLOWED = ["application/pdf", "image/jpeg", "image/png"];
 const MAX_BYTES = 5 * 1024 * 1024;
 
 /**
+ * Roles that may upload and manage their own documents.
+ *
+ * The legacy `requestor` role is deliberately absent: Requestor is a retired
+ * identity that may not act anywhere. Existing requestor documents are left
+ * untouched — this list only decides who may create or remove new ones.
+ */
+const DOCUMENT_ROLES = [
+  "community",
+  "donor",
+  "blood_bank",
+  "hospital",
+  "red_cross",
+  "guardian",
+  "admin",
+] as const;
+
+/**
  * Verify the file's real signature, not just the browser-supplied MIME type.
  * PDF: %PDF, JPEG: FF D8 FF, PNG: 89 50 4E 47 0D 0A 1A 0A.
  */
@@ -72,7 +89,7 @@ export const attachDocument = mutation({
     ambulanceId: v.optional(v.id("ambulances")),
   },
   handler: async (ctx, args) => {
-    const user = await requireUser(ctx);
+    const user = await requireRole(ctx, [...DOCUMENT_ROLES]);
     const stored = await ctx.storage.get(args.storageId);
     if (!stored) throw new Error("The uploaded file could not be found.");
     if (!ALLOWED.includes(args.contentType)) {
@@ -262,7 +279,7 @@ export const getUrl = query({
 export const remove = mutation({
   args: { documentId: v.id("documentMetadata") },
   handler: async (ctx, args) => {
-    const user = await requireRole(ctx, ["community", "requestor", "hospital", "donor", "red_cross", "guardian", "admin"]);
+    const user = await requireRole(ctx, [...DOCUMENT_ROLES]);
     const meta = await ctx.db.get(args.documentId);
     if (!meta) throw new Error("Document not found.");
     if (meta.uploadedByUserId !== user._id) {

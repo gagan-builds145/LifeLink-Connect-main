@@ -9,3 +9,8 @@ ml_service/.venv/
 .pytest_cache/
 ml_service/.pytest_cache/
 /freebuff-sites-build/
+
+# Raw deployment/audit reports contained live credential values; sanitized
+# copies live in docs/ and these names stay untracked as a precaution.
+DEPLOYMENT_REPORT.md
+PHASE3_SECURITY_AUDIT.md

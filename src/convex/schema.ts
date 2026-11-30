@@ -213,6 +213,34 @@ const schema = defineSchema(
       .index("by_group_component", ["bloodGroup", "component"])
       .index("by_expiry", ["expiryDate"]),
 
+    /**
+     * Institutional request delivery receipts.
+     *
+     * One row per (request, recipient blood bank) recording what that bank's
+     * authenticated inventory could serve at delivery time, whether a
+     * notification was actually written for its staff, and — when it could not
+     * serve the request — the machine-readable reason. Red Cross branches never
+     * receive these rows.
+     */
+    requestDeliveries: defineTable({
+      requestId: v.id("bloodRequests"),
+      organizationId: v.id("organizations"),
+      organizationName: v.string(),
+      organizationType: orgTypeValidator,
+      bloodGroup: bloodGroupValidator,
+      component: componentValidator,
+      requestedUnits: v.number(),
+      eligibleUnits: v.number(),
+      shortfallUnits: v.number(),
+      outcome: v.union(v.literal("delivered"), v.literal("skipped")),
+      skipReason: v.optional(v.string()),
+      notifiedUserIds: v.array(v.id("users")),
+      deliveredAt: v.number(),
+      createdAt: v.number(),
+    })
+      .index("by_request", ["requestId"])
+      .index("by_organization", ["organizationId"]),
+
     inventoryTransactions: defineTable({
       inventoryId: v.id("inventory"),
       organizationId: v.id("organizations"),

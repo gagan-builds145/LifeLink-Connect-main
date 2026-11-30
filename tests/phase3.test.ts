@@ -358,15 +358,18 @@ describe("Phase 3 — ambulance booking lifecycle", () => {
       bookingId: booking.bookingId,
       reason: "Vehicle committed elsewhere.",
     });
+    // Rejection rematches when another provider exists and otherwise returns the
+    // request to searching; either way it is never left assigned to the
+    // declining vehicle.
     const mine = await asRequester.query(api.ambulances.myBookings, {});
-    expect(mine[0]?.status).toBe("rejected");
+    expect(["searching", "requested"]).toContain(mine[0]?.status as string);
     const rows = await t.run(async (ctx) =>
       ctx.db
         .query("ambulanceBookingEvents")
         .withIndex("by_booking", (q) => q.eq("bookingId", booking.bookingId))
         .collect(),
     );
-    expect(rows.some((row) => row.status === "rejected")).toBe(true);
+    expect(rows.some((row) => /declined|rematch/i.test(row.note ?? ""))).toBe(true);
   });
 
   test("stale requests expire and closed bookings cannot be cancelled again", async () => {

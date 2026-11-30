@@ -40,8 +40,10 @@ import {
 /**
  * Roles allowed to book and track an ambulance.
  *
- * Donor (`community`, plus the legacy `donor`/`requestor` values those accounts
- * may still carry), Guardian, Hospital and Blood Bank may book.
+ * Donor (`community`, plus the legacy `donor` value those accounts may still
+ * carry), Guardian, Hospital and Blood Bank may book. A legacy `requestor`
+ * account is deliberately excluded: Requestor is a retired identity that may
+ * not act anywhere.
  *
  * Admin and Red Cross oversight roles are deliberately excluded: an
  * administrator oversees the network but never acts as a patient, and a Red
@@ -52,7 +54,6 @@ import {
 const BOOKING_ROLES = [
   "community",
   "donor",
-  "requestor",
   "hospital",
   "blood_bank",
   "guardian",
@@ -991,20 +992,75 @@ export const rejectBooking = mutation({
     }
     const now = Date.now();
     const reason = args.reason?.trim().slice(0, 300) || "Declined by the ambulance provider.";
-    await ctx.db.patch(booking._id, {
-      status: "rejected",
-      cancellationReason: reason,
-      cancelledAt: now,
-      updatedAt: now,
-    });
-    await addEvent(ctx, (await ctx.db.get(booking._id))!, "rejected", user, reason);
+
+    // Rematch before giving up: a decline releases this vehicle and offers the
+    // request to the next nearest eligible provider. Only when nobody else is
+    // available does the request go back to searching (and then expire).
+    const candidates = await emergencyCandidates(
+      ctx,
+      booking.pickupLat,
+      booking.pickupLng,
+      booking._id,
+    );
+    const next = candidates.find(
+      (candidate) => candidate.ambulance._id !== booking.targetAmbulanceId,
+    );
+
+    if (next) {
+      await ctx.db.patch(booking._id, {
+        status: "requested",
+        targetAmbulanceId: next.ambulance._id,
+        assignedAmbulanceId: undefined,
+        assignedGuardianUserId: undefined,
+        ambulanceType: next.ambulance.type,
+        estimatedEtaMinutes: estimateEtaMinutes(next.distanceKm),
+        cancellationReason: reason,
+        searchExpiresAt: undefined,
+        nextRematchAt: undefined,
+        updatedAt: now,
+      });
+      await addEvent(
+        ctx,
+        (await ctx.db.get(booking._id))!,
+        "requested",
+        user,
+        `Declined by the previous provider (${reason}). Rematched to the next nearest eligible ambulance.`,
+      );
+      await notifyUser(ctx, next.ambulance.guardianUserId, {
+        title: "Emergency ambulance request",
+        body: `${booking.bookingRef}: live GPS pickup ${next.distanceKm.toFixed(1)} km away.`,
+        kind: "ambulance",
+        link: "/guardian/dashboard",
+      });
+    } else {
+      await ctx.db.patch(booking._id, {
+        status: "searching",
+        targetAmbulanceId: undefined,
+        assignedAmbulanceId: undefined,
+        assignedGuardianUserId: undefined,
+        cancellationReason: reason,
+        searchExpiresAt: now + AMBULANCE_SEARCH_WINDOW_MS,
+        nextRematchAt: now,
+        updatedAt: now,
+      });
+      await addEvent(
+        ctx,
+        (await ctx.db.get(booking._id))!,
+        "searching",
+        user,
+        `Declined by the previous provider (${reason}). No other eligible ambulance is available right now.`,
+      );
+    }
+
     await notifyUser(ctx, booking.requesterUserId, {
       title: "Ambulance request declined",
-      body: `${booking.bookingRef}: ${reason}`,
+      body: next
+        ? `${booking.bookingRef}: ${reason} Another nearby provider has been contacted.`
+        : `${booking.bookingRef}: ${reason} We are still looking for another provider.`,
       kind: "ambulance",
       link: "/ambulance",
     });
-    return { ok: true };
+    return { ok: true, rematched: next != null };
   },
 });
 
@@ -1594,6 +1650,7 @@ export const expireStaleBookings = internalMutation({
     const now = Date.now();
     const bookings = await ctx.db.query("ambulanceBookings").collect();
     let expired = 0;
+    let rematched = 0;
     for (const booking of bookings) {
       if (
         !["requested", "searching"].includes(booking.status) ||
@@ -1602,6 +1659,53 @@ export const expireStaleBookings = internalMutation({
         continue;
       }
       if (now < ambulanceOpenDeadline(booking)) continue;
+
+      // The offered provider never answered. Before declaring failure, release
+      // that vehicle and offer the request to the next nearest eligible
+      // provider, up to the rematch cap. Only then is the request expired.
+      const attempts = booking.rematchAttempts ?? 0;
+      if (attempts < AMBULANCE_MAX_REMATCH_ATTEMPTS) {
+        const candidates = await emergencyCandidates(
+          ctx,
+          booking.pickupLat,
+          booking.pickupLng,
+          booking._id,
+        );
+        const next = candidates.find(
+          (candidate) => candidate.ambulance._id !== booking.targetAmbulanceId,
+        );
+        if (next) {
+          await ctx.db.patch(booking._id, {
+            status: "requested",
+            targetAmbulanceId: next.ambulance._id,
+            assignedAmbulanceId: undefined,
+            assignedGuardianUserId: undefined,
+            ambulanceType: next.ambulance.type ?? booking.ambulanceType,
+            estimatedEtaMinutes: estimateEtaMinutes(next.distanceKm),
+            rematchAttempts: attempts + 1,
+            searchExpiresAt: undefined,
+            nextRematchAt: undefined,
+            updatedAt: now,
+          });
+          await ctx.db.insert("ambulanceBookingEvents", {
+            bookingId: booking._id,
+            status: "requested",
+            actorUserId: booking.requesterUserId,
+            actorRole: "system",
+            note: `No response from the previous provider. Rematched to an ambulance ${next.distanceKm.toFixed(1)} km away.`,
+            createdAt: now,
+          });
+          await notifyUser(ctx, next.ambulance.guardianUserId, {
+            title: "Emergency ambulance request",
+            body: `${booking.bookingRef}: live GPS pickup ${next.distanceKm.toFixed(1)} km away.`,
+            kind: "ambulance",
+            link: "/guardian/dashboard",
+          });
+          rematched += 1;
+          continue;
+        }
+      }
+
       await expireOpenBooking(
         ctx,
         booking,
@@ -1611,6 +1715,6 @@ export const expireStaleBookings = internalMutation({
       );
       expired += 1;
     }
-    return { expired };
+    return { expired, rematched };
   },
 });

@@ -34,6 +34,7 @@ import {
 import { compatibility, isEmergency, locationRule, scoreMatch, stateOfCity, URGENCY_LABELS } from "../lib/blood";
 import { evaluateStockLevel } from "./lib/stockWatch";
 import { requestCoverage, verifiedReceivedUnits } from "./lib/requestLifecycle";
+import { deliverInstitutionalRequestToBloodBanks } from "./lib/requestDelivery";
 
 const MAX_DOC_BYTES = 5 * 1024 * 1024;
 const ALLOWED_DOC_TYPES = ["application/pdf", "image/jpeg", "image/png"];
@@ -73,11 +74,14 @@ const OPEN_REQUEST_STATUSES: ReadonlySet<Doc<"bloodRequests">["status"]> = new S
 ]);
 
 async function isFullViewer(
+  ctx: QueryCtx,
   user: Doc<"users">,
   request: Doc<"bloodRequests">,
 ) {
   const role = roleOf(user);
-  if (role === "admin" || role === "red_cross" || role === "blood_bank") return true;
+  // Network oversight and administration only. A Blood Bank is a single
+  // facility, so it does not get network-wide request visibility.
+  if (role === "admin" || role === "red_cross") return true;
   if (request.createdByUserId === user._id) return true;
   // Any facility account linked to the requesting institution or the assigned
   // supplier gets the full view: hospitals and blood banks use the same rule.
@@ -87,6 +91,17 @@ async function isFullViewer(
       request.assignedOrgId === user.organizationId)
   ) {
     return true;
+  }
+  // A blood bank may read a request that was actually delivered to it.
+  if (role === "blood_bank" && user.organizationId) {
+    const delivery = await ctx.db
+      .query("requestDeliveries")
+      .withIndex("by_request", (q) => q.eq("requestId", request._id))
+      .collect();
+    return delivery.some(
+      (row) =>
+        row.organizationId === user.organizationId && row.outcome === "delivered",
+    );
   }
   return false;
 }
@@ -415,12 +430,17 @@ export const create = mutation({
     // has been verified when it is still queued for review.
     await notifyCompatibleDonors(ctx, request);
 
+    // Institutional supply leg: verified Blood Banks that can serve this
+    // request receive a persisted delivery record plus a staff notification.
+    // Red Cross branches are never recipients.
+    const delivery = await deliverInstitutionalRequestToBloodBanks(ctx, request, now);
+
     await audit(ctx, {
       actor: user,
       action: "request.created",
       entityType: "bloodRequest",
       entityId: requestId,
-      detail: `${institutionType === "blood_bank" ? "Blood bank" : "Hospital"} request from ${organization.name} for ${args.bloodGroup} ${args.component} x${units} in ${city}; urgency ${args.urgency}.`,
+      detail: `${institutionType === "blood_bank" ? "Blood bank" : "Hospital"} request from ${organization.name} for ${args.bloodGroup} ${args.component} x${units} in ${city}; urgency ${args.urgency}. Delivered to ${delivery.delivered} blood bank(s), skipped ${delivery.skipped} with a recorded reason.`,
       organizationId: organization._id,
     });
 
@@ -449,6 +469,57 @@ export const mine = query({
       rows = [...map.values()];
     }
     return rows.sort((a, b) => b.createdAt - a.createdAt).map(summaryFields);
+  },
+});
+
+/**
+ * Delivery receipts for one request.
+ *
+ * The requesting institution sees every recipient it was routed to (including
+ * the banks that recorded no eligible stock). A blood bank sees only its own
+ * row. Red Cross oversight and admins keep network visibility. Donors and other
+ * accounts see nothing.
+ */
+export const deliveriesForRequest = query({
+  args: { requestId: v.id("bloodRequests") },
+  handler: async (ctx, args) => {
+    const user = await requireUser(ctx);
+    const request = await ctx.db.get(args.requestId);
+    if (!request) throw new Error("Request not found.");
+    const role = roleOf(user);
+    const orgId = user.organizationId;
+    const isOversight = role === "admin" || role === "red_cross";
+    const isRequester = orgId != null && request.hospitalOrgId === orgId;
+
+    const rows = await ctx.db
+      .query("requestDeliveries")
+      .withIndex("by_request", (q) => q.eq("requestId", args.requestId))
+      .collect();
+
+    let visible = rows;
+    if (!isOversight && !isRequester) {
+      if (!orgId) {
+        throw new Error("You are not authorized to view this request's deliveries.");
+      }
+      visible = rows.filter((row) => row.organizationId === orgId);
+      if (visible.length === 0) {
+        throw new Error("You are not authorized to view this request's deliveries.");
+      }
+    }
+
+    return visible
+      .map((row) => ({
+        organizationId: row.organizationId,
+        organizationName: row.organizationName,
+        outcome: row.outcome,
+        skipReason: row.skipReason ?? null,
+        eligibleUnits: row.eligibleUnits,
+        requestedUnits: row.requestedUnits,
+        shortfallUnits: row.shortfallUnits,
+        notifiedUserCount: row.notifiedUserIds.length,
+        deliveredAt: row.deliveredAt,
+      }))
+      .sort((a, b) => b.eligibleUnits - a.eligibleUnits);
   },
 });
 
@@ -504,7 +575,7 @@ export const getDetail = query({
     const request = await ctx.db.get(args.id);
     if (!request) return null;
 
-    const full = await isFullViewer(user, request);
+    const full = await isFullViewer(ctx, user, request);
     const donor = await getDonorProfile(ctx, user._id);
     const donorCompatible =
       donor != null &&

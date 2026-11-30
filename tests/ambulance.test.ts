@@ -371,8 +371,11 @@ describe("ambulance booking lifecycle", () => {
         bookingId: created.bookingId,
         reason: "Vehicle already committed.",
       });
+    // A decline releases the vehicle and, when no other provider is eligible,
+    // returns the request to the search pool. The reason is retained.
     const booking = await t.run(async (ctx) => ctx.db.get(created.bookingId));
-    expect(booking?.status).toBe("rejected");
+    expect(booking?.status).toBe("searching");
+    expect(booking?.targetAmbulanceId).toBeUndefined();
     expect(booking?.cancellationReason).toBe("Vehicle already committed.");
   });
 

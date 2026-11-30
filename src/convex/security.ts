@@ -3,8 +3,8 @@ import { mutation, query } from "./_generated/server";
 import type { Doc } from "./_generated/dataModel";
 import type { QueryCtx, MutationCtx } from "./_generated/server";
 import {
+  hasAnyRole,
   optionalUser,
-  roleOf,
   safeError,
   type AppUser,
 } from "./lib/helpers";
@@ -185,7 +185,10 @@ function mapEvent(r: Doc<"securityEvents">) {
 
 async function ensureSecurityAdmin(ctx: QueryCtx | MutationCtx): Promise<AppUser> {
   const user = await optionalUser(ctx);
-  if (!user || roleOf(user) !== "admin") {
+  // Granted role, not the active workspace: a multi-role account keeps access
+  // to the admin console while another workspace is selected, and a rejected
+  // subscription here would break that console.
+  if (!user || !hasAnyRole(user, ["admin"])) {
     throw safeError("Only administrators can access security monitoring.");
   }
   return user;

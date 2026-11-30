@@ -185,16 +185,15 @@ export default function SupplyCommand() {
     (check) => receiptChecks[check.key],
   );
 
+  // The same statuses the allocation server treats as open. A dispatched or
+  // fulfilled request is no longer allocatable, and subscribing to its search
+  // would return an error instead of a result.
   const openRequests = useMemo(
     () =>
       (requests ?? []).filter((r) =>
-        [
-          "pending",
-          "under_verification",
-          "approved",
-          "dispatched",
-          "partially_fulfilled",
-        ].includes(r.status),
+        ["pending", "under_verification", "approved", "partially_fulfilled"].includes(
+          r.status,
+        ),
       ),
     [requests],
   );
@@ -208,9 +207,22 @@ export default function SupplyCommand() {
   const emergency = selected?.urgency === "emergency";
   const effectiveScope: Scope = emergency ? scope : "city";
 
+  // Allocation search is authorized for the requesting facility, Red Cross
+  // oversight, blood banks and admin. A hospital listed only because it is the
+  // assigned supplier can view the request but must not subscribe to a search
+  // that rejects it.
+  const canAllocateForSelected =
+    selected != null &&
+    (user?.role === "admin" ||
+      user?.role === "red_cross" ||
+      user?.role === "blood_bank" ||
+      (org != null && selected.hospitalOrgId === org._id));
+
   const search = useQuery(
     api.allocation.searchSupply,
-    selected ? { requestId: selected._id, scope: effectiveScope } : "skip",
+    selected && canAllocateForSelected
+      ? { requestId: selected._id, scope: effectiveScope }
+      : "skip",
   );
 
   const forecast = useQuery(
@@ -511,7 +523,7 @@ export default function SupplyCommand() {
                     size="sm"
                     className="h-8 gap-1.5 text-[10.5px]"
                     onClick={() => void runAllocation()}
-                    disabled={!selected || busy === "allocate"}
+                    disabled={!selected || !canAllocateForSelected || busy === "allocate"}
                   >
                     {busy === "allocate" ? (
                       <Loader2 className="size-3.5 animate-spin" />
@@ -600,7 +612,13 @@ export default function SupplyCommand() {
                     </div>
                   </div>
 
-                  {search === undefined ? (
+                  {!canAllocateForSelected ? (
+                    <p className="rounded-xl border border-border bg-muted/25 p-3 text-[11px] text-muted-foreground">
+                      Institutional allocation search is available to the requesting facility,
+                      Red Cross oversight, blood banks and admin. You can still track this
+                      request's transfers from the Transfers tab.
+                    </p>
+                  ) : search === undefined ? (
                     <div className="flex items-center justify-center gap-2 py-10 text-xs text-muted-foreground">
                       <Loader2 className="size-4 animate-spin" /> Evaluating eligibility…
                     </div>

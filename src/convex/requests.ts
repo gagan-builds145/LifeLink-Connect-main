@@ -564,7 +564,11 @@ export const listForStaff = query({
           : true,
       )
       .sort((a, b) => b.createdAt - a.createdAt)
-      .map(summaryFields);
+      // Staff screens need to know whether this is their own request or one they
+      // supply: allocation search is only authorized for the requesting
+      // facility. Kept out of summaryFields so donor-facing lists do not carry
+      // the internal organization id.
+      .map((r) => ({ ...summaryFields(r), hospitalOrgId: r.hospitalOrgId ?? null }));
   },
 });
 

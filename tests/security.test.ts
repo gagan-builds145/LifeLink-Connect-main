@@ -320,6 +320,33 @@ describe("security firewall", () => {
     expect(counts.total).toBeGreaterThanOrEqual(0);
   });
 
+  test("5b. a granted admin keeps the console queries while another workspace is active", async () => {
+    const t = convexTest(schema, modules);
+    const network = await setup(t);
+    // Multi-role accounts can switch their active workspace. These queries are
+    // subscriptions on the admin console, so they must authorize the granted
+    // role rather than the workspace that happens to be selected.
+    const multiRoleAdmin = await t.run(async (ctx) =>
+      ctx.db.insert("users", {
+        name: "Multi role admin",
+        email: "multi.admin@test.example",
+        // A community workspace is selected, so neither guard may rely on the
+        // active role.
+        role: "community",
+        roles: ["community", "admin"],
+        city: "Pune",
+        phone: "9876543211",
+        profileCompleted: true,
+        createdAt: Date.now(),
+      }),
+    );
+    const asAdmin = t.withIdentity({ subject: String(multiRoleAdmin) });
+    const counts = await asAdmin.query(api.security.securityEventCounts, {});
+    expect(counts.total).toBeGreaterThanOrEqual(0);
+    const facilities = await asAdmin.query(api.allocation.networkFacilities, {});
+    expect(facilities.some((f) => f._id === network.hospitalA)).toBe(true);
+  });
+
   test("6. cross-user request access is denied and masked", async () => {
     const t = convexTest(schema, modules);
     const network = await setup(t);

@@ -54,11 +54,30 @@ export const directory = query({
     availableOnly: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
-    // Blood banks keep donor records for donations and camps, so they read the
-    // same directory their own dashboard shows.
     const user = await requireRole(ctx, ["red_cross", "blood_bank", "admin"]);
+    // A blood bank only handles donors it has itself collected from, so its
+    // directory is scoped to donors with a donation recorded by its own
+    // organization. Red Cross and admin keep the network-wide view.
+    const organization = user.organizationId
+      ? await ctx.db.get(user.organizationId)
+      : null;
+    // A blood bank facility may hold the red_cross role, so the organization
+    // type decides the workspace, exactly as the blood bank dashboard does.
+    const isBloodBankWorkspace =
+      roleOf(user) === "blood_bank" || organization?.type === "blood_bank";
+    let allowedDonorIds: Set<string> | null = null;
+    if (isBloodBankWorkspace) {
+      if (!organization) return [];
+      const orgDonations = await ctx.db
+        .query("donations")
+        .withIndex("by_organization", (q) => q.eq("organizationId", organization._id))
+        .collect();
+      allowedDonorIds = new Set(orgDonations.map((d) => d.donorProfileId as string));
+      if (allowedDonorIds.size === 0) return [];
+    }
     const rows = await ctx.db.query("donorProfiles").collect();
     return rows
+      .filter((d) => (allowedDonorIds ? allowedDonorIds.has(d._id) : true))
       .filter((d) => (args.bloodGroup ? d.bloodGroup === args.bloodGroup : true))
       .filter((d) => (args.city ? d.city === args.city : true))
       .filter((d) => (args.availableOnly ? d.available : true))

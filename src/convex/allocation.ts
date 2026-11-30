@@ -11,6 +11,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import {
   audit,
+  hasAnyRole,
   nextSequentialId,
   optionalUser,
   requireAdmin,
@@ -1314,7 +1315,10 @@ export const networkFacilities = query({
   args: {},
   handler: async (ctx) => {
     const user = await requireUser(ctx);
-    if (!["admin", "hospital", "red_cross", "drone_ops"].includes(roleOf(user))) {
+    // Granted roles, not the active workspace: the admin console subscribes to
+    // this unconditionally, so a multi-role admin working from another
+    // workspace must not get a rejected subscription.
+    if (!hasAnyRole(user, ["admin", "hospital", "red_cross", "drone_ops"])) {
       throw new Error("Your role cannot view the facility network.");
     }
     const orgs = await ctx.db.query("organizations").collect();

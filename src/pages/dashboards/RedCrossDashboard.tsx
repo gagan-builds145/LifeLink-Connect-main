@@ -1238,7 +1238,9 @@ export default function RedCrossDashboard() {
             <div>
               <h2 className="text-[14px] font-bold">Registered donors</h2>
               <p className="mt-0.5 text-[11.5px] text-muted-foreground">
-                Contact details are visible only when the donor opted in. The address is never shown.
+                {isBloodBank
+                  ? "Only donors your blood bank has recorded a donation for. Contact details are visible only when the donor opted in."
+                  : "Contact details are visible only when the donor opted in. The address is never shown."}
               </p>
             </div>
             <Select value={donorGroup} onValueChange={setDonorGroup}>
@@ -1254,7 +1256,7 @@ export default function RedCrossDashboard() {
             {donors === undefined ? (
               <div className="flex items-center justify-center gap-2 py-14 text-[12px] text-muted-foreground"><Loader2 className="size-4 animate-spin" /> Loading donors…</div>
             ) : donors.length === 0 ? (
-              <EmptyState icon={Users} title="No donor profiles yet" description="Donors appear here after registration. They control availability and contact sharing." />
+              <EmptyState icon={Users} title="No donor profiles yet" description={isBloodBank ? "Donors appear here once your blood bank records a donation for them." : "Donors appear here after registration. They control availability and contact sharing."} />
             ) : (
               <div className="overflow-x-auto">
                 <Table>

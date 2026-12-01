@@ -4,6 +4,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import {
   audit,
+  hasAnyRole,
   nextSequentialId,
   optionalUser,
   requireDroneOps,
@@ -167,24 +168,20 @@ export const listBases = query({
   handler: async (ctx) => {
     const user = await optionalUser(ctx);
     if (!user) return [];
-    const role = roleOf(user);
-    // Blood banks are part of the delivery network too, and /drones admits them.
+    // Granted roles, matching the /drones route and the facility network: a
+    // multi-role account keeps this page while another workspace is active.
     if (
-      role !== "admin" &&
-      role !== "drone_ops" &&
-      role !== "hospital" &&
-      role !== "red_cross" &&
-      role !== "blood_bank"
+      !hasAnyRole(user, ["admin", "drone_ops", "hospital", "red_cross", "blood_bank"])
     ) {
       return [];
     }
+    const oversees = hasAnyRole(user, ["admin", "drone_ops"]);
     const bases = await ctx.db.query("droneBases").collect();
     const orgs = await ctx.db.query("organizations").collect();
     const byId = new Map(orgs.map((o) => [o._id, o]));
-    const scoped =
-      role === "admin" || role === "drone_ops"
-        ? bases
-        : bases.filter((b) => b.organizationId === user.organizationId);
+    const scoped = oversees
+      ? bases
+      : bases.filter((b) => b.organizationId === user.organizationId);
     return scoped
       .sort((a, b) => a.name.localeCompare(b.name))
       .map((base) => ({
@@ -374,17 +371,18 @@ export const fleet = query({
   handler: async (ctx) => {
     const user = await optionalUser(ctx);
     if (!user) return [];
-    const role = roleOf(user);
+    // Granted roles, as on the route: the active workspace may be a different
+    // grant of the same account.
+    const oversees = hasAnyRole(user, ["admin", "drone_ops"]);
     const drones = await ctx.db.query("drones").collect();
     const bases = await ctx.db.query("droneBases").collect();
     const missions = await ctx.db.query("droneMissions").collect();
     const orgs = await ctx.db.query("organizations").collect();
     const baseById = new Map(bases.map((b) => [b._id, b]));
     const orgById = new Map(orgs.map((o) => [o._id, o]));
-    const scoped =
-      role === "admin" || role === "drone_ops"
-        ? drones
-        : drones.filter((d) => d.organizationId === user.organizationId);
+    const scoped = oversees
+      ? drones
+      : drones.filter((d) => d.organizationId === user.organizationId);
     return scoped
       .sort((a, b) => a.droneId.localeCompare(b.droneId))
       .map((drone) => {
@@ -1252,12 +1250,11 @@ export const missions = query({
   handler: async (ctx) => {
     const user = await optionalUser(ctx);
     if (!user) return [];
-    const role = roleOf(user);
+    const oversees = hasAnyRole(user, ["admin", "drone_ops"]);
     const all = await ctx.db.query("droneMissions").collect();
     const scoped = all.filter(
       (m) =>
-        role === "admin" ||
-        role === "drone_ops" ||
+        oversees ||
         user.organizationId === m.pickupOrgId ||
         user.organizationId === m.dropoffOrgId,
     );
@@ -1305,10 +1302,9 @@ export const missionDetail = query({
     if (!user) return null;
     const mission = await ctx.db.get(args.missionId);
     if (!mission) return null;
-    const role = roleOf(user);
+    const oversees = hasAnyRole(user, ["admin", "drone_ops"]);
     if (
-      role !== "admin" &&
-      role !== "drone_ops" &&
+      !oversees &&
       user.organizationId !== mission.pickupOrgId &&
       user.organizationId !== mission.dropoffOrgId
     ) {
@@ -1348,9 +1344,7 @@ export const missionDetail = query({
         deliveryEvidence: mission.deliveryEvidence ?? null,
         // The receiver needs the handoff code; the sender does not see it.
         deliveryCode:
-          user.organizationId === mission.dropoffOrgId ||
-          role === "admin" ||
-          role === "drone_ops"
+          user.organizationId === mission.dropoffOrgId || oversees
             ? mission.deliveryCode ?? null
             : null,
         createdAt: mission.createdAt,
@@ -1397,19 +1391,21 @@ export const overview = query({
   handler: async (ctx) => {
     const user = await optionalUser(ctx);
     if (!user) return null;
-    const role = roleOf(user);
-    if (!["admin", "drone_ops", "hospital", "red_cross", "blood_bank"].includes(role)) return null;
+    // Granted roles, matching the /drones route and the facility network query:
+    // an account whose other workspace is active still opens this page.
+    if (!hasAnyRole(user, ["admin", "drone_ops", "hospital", "red_cross", "blood_bank"])) {
+      return null;
+    }
+    const oversees = hasAnyRole(user, ["admin", "drone_ops"]);
     const drones = await ctx.db.query("drones").collect();
     const missions = await ctx.db.query("droneMissions").collect();
     const orgId = user.organizationId;
-    const scopedDrones =
-      role === "admin" || role === "drone_ops"
-        ? drones
-        : drones.filter((d) => d.organizationId === orgId);
-    const scopedMissions =
-      role === "admin" || role === "drone_ops"
-        ? missions
-        : missions.filter((m) => m.pickupOrgId === orgId || m.dropoffOrgId === orgId);
+    const scopedDrones = oversees
+      ? drones
+      : drones.filter((d) => d.organizationId === orgId);
+    const scopedMissions = oversees
+      ? missions
+      : missions.filter((m) => m.pickupOrgId === orgId || m.dropoffOrgId === orgId);
     const active = scopedMissions.filter((m) => ACTIVE_STATES.has(m.state as MissionState));
     return {
       fleet: scopedDrones.length,

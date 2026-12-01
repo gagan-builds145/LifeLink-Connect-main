@@ -77,6 +77,50 @@ async function seed(t: TestApp) {
       createdAt: now,
     });
 
+    // A multi-role account: drone operations is granted, but the active
+    // workspace is the community one. The /drones route admits it, so every
+    // query the page mounts must read the granted roles too.
+    const multiRoleUser = await ctx.db.insert("users", {
+      name: "Multi Role User",
+      email: "multi@test.example",
+      role: "community",
+      roles: ["community", "drone_ops"],
+      city: "Pune",
+      phone: "9876543213",
+      profileCompleted: true,
+      createdAt: now,
+    });
+
+    const hospitalOrg = await ctx.db.insert("organizations", {
+      orgId: "HOSP-PAGE-1",
+      type: "hospital",
+      name: "Page Audit Hospital",
+      contactPerson: "Coordinator",
+      phone: "02026128002",
+      email: "hospital@test.example",
+      address: "2 Test Road",
+      city: "Pune",
+      latitude: 18.54,
+      longitude: 73.89,
+      status: "verified",
+      transferAuthorized: true,
+      autoAllocate: false,
+      protectedReserveDefault: 0,
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    const hospitalUser = await ctx.db.insert("users", {
+      name: "Hospital User",
+      email: "hospital-user@test.example",
+      role: "hospital",
+      organizationId: hospitalOrg,
+      city: "Pune",
+      phone: "9876543214",
+      profileCompleted: true,
+      createdAt: now,
+    });
+
     await ctx.db.insert("droneBases", {
       organizationId: bankOrg,
       name: "Blood bank landing pad",
@@ -86,7 +130,16 @@ async function seed(t: TestApp) {
       updatedAt: now,
     });
 
-    return { bankOrg, bankUser, communityUser };
+    await ctx.db.insert("droneBases", {
+      organizationId: hospitalOrg,
+      name: "Hospital helipad",
+      latitude: 18.55,
+      longitude: 73.9,
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    return { bankOrg, bankUser, communityUser, multiRoleUser, hospitalOrg, hospitalUser };
   });
 }
 
@@ -112,6 +165,51 @@ describe("drones page subscriptions for a blood bank", () => {
 
     const bases = await asBank.query(api.drones.listBases, {});
     expect(bases.map((b) => b.name)).toContain("Blood bank landing pad");
+  });
+});
+
+describe("drones page for a multi-role account", () => {
+  test("a granted drone-ops role sees the page while the community workspace is active", async () => {
+    const t = convexTest(schema, modules);
+    const { multiRoleUser } = await seed(t);
+    const asMulti = t.withIdentity({ subject: String(multiRoleUser) });
+
+    // The route admits the granted role, so the page's own reads must too.
+    const overview = await asMulti.query(api.drones.overview, {});
+    expect(overview).not.toBeNull();
+    expect(overview?.simulated).toBe(true);
+
+    const bases = await asMulti.query(api.drones.listBases, {});
+    expect(bases.map((b) => b.name).sort()).toEqual([
+      "Blood bank landing pad",
+      "Hospital helipad",
+    ]);
+    await expect(asMulti.query(api.drones.missions, {})).resolves.toEqual([]);
+    await expect(asMulti.query(api.drones.fleet, {})).resolves.toEqual([]);
+
+    const facilities = await asMulti.query(api.allocation.networkFacilities, {});
+    expect(facilities.map((f) => f.orgId).sort()).toEqual(["BB-PAGE-1", "HOSP-PAGE-1"]);
+  });
+
+  test("a single-role hospital still sees only its own bases", async () => {
+    const t = convexTest(schema, modules);
+    const { hospitalUser } = await seed(t);
+    const asHospital = t.withIdentity({ subject: String(hospitalUser) });
+
+    const bases = await asHospital.query(api.drones.listBases, {});
+    expect(bases.map((b) => b.name)).toEqual(["Hospital helipad"]);
+
+    const overview = await asHospital.query(api.drones.overview, {});
+    expect(overview?.fleet).toBe(0);
+  });
+
+  test("a community account still gets nothing", async () => {
+    const t = convexTest(schema, modules);
+    const { communityUser } = await seed(t);
+    const asCommunity = t.withIdentity({ subject: String(communityUser) });
+
+    await expect(asCommunity.query(api.drones.overview, {})).resolves.toBeNull();
+    await expect(asCommunity.query(api.drones.listBases, {})).resolves.toEqual([]);
   });
 });
 

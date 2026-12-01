@@ -692,13 +692,14 @@ export const transfersForMe = query({
   handler: async (ctx) => {
     const user = await optionalUser(ctx);
     if (!user) return [];
-    const role = roleOf(user);
+    // Granted roles, like the /drones and /supply routes: a multi-role account
+    // keeps oversight of transfers while another workspace is active.
+    const oversees = hasAnyRole(user, ["admin", "drone_ops"]);
     const all = await ctx.db.query("transfers").collect();
     const orgId = user.organizationId;
     const scoped = all.filter(
       (t) =>
-        role === "admin" ||
-        role === "drone_ops" ||
+        oversees ||
         (orgId != null && (t.requestingOrgId === orgId || t.supplyingOrgId === orgId)),
     );
     const orgs = await ctx.db.query("organizations").collect();

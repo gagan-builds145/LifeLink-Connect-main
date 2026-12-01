@@ -143,7 +143,7 @@ export default function CommunityDashboard() {
         </div>
       ) : (
         <section role="region" aria-label={`${SECTION_LABELS[section]} section`}>
-          <SectionErrorBoundary label={section}>
+          <SectionErrorBoundary label={section} scope="CommunityDashboard">
             {section === "overview" && <OverviewSection onNavigate={go} />}
             {section === "donate" && <DonateSection donor={me?.donor ?? null} onNavigate={go} />}
             {section === "request" && (

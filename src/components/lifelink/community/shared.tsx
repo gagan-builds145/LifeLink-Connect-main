@@ -16,9 +16,7 @@ import {
   UserRound,
   type LucideIcon,
 } from "lucide-react";
-import React, { type ReactNode } from "react";
-import { Button as ErrorButton } from "@/components/ui/button";
-import { AlertTriangle } from "lucide-react";
+import { type ReactNode } from "react";
 
 export type ActivityItem = FunctionReturnType<typeof api.community.activity>["items"][number];
 
@@ -118,44 +116,10 @@ export function SkeletonCards({ count = 4 }: { count?: number }) {
 }
 
 /**
- * Keeps one failing section from blanking the whole dashboard. The error text
- * is intentionally generic; details stay in the browser console for support.
+ * The section boundary lives in `components/lifelink/SectionErrorBoundary` so
+ * every dashboard can use it; re-exported here for the community dashboard.
  */
-export class SectionErrorBoundary extends React.Component<
-  { children: ReactNode; label: string },
-  { failed: boolean }
-> {
-  state = { failed: false };
-
-  static getDerivedStateFromError() {
-    return { failed: true };
-  }
-
-  componentDidCatch(error: Error) {
-    console.error(`[CommunityDashboard:${this.props.label}]`, error.message);
-  }
-
-  render() {
-    if (!this.state.failed) return this.props.children;
-    return (
-      <div className="rounded-2xl border border-border bg-card p-8 text-center">
-        <AlertTriangle className="mx-auto size-6 text-amber-600" />
-        <h2 className="mt-3 font-display text-lg font-bold">This section could not load</h2>
-        <p className="mx-auto mt-1 max-w-md text-[12px] leading-5 text-muted-foreground">
-          Your records are safe. Try again, or open another section while the connection
-          recovers.
-        </p>
-        <ErrorButton
-          className="mt-4"
-          size="sm"
-          onClick={() => this.setState({ failed: false })}
-        >
-          Try again
-        </ErrorButton>
-      </div>
-    );
-  }
-}
+export { SectionErrorBoundary } from "../SectionErrorBoundary";
 
 export function SkeletonPanel({ className }: { className?: string }) {
   return (

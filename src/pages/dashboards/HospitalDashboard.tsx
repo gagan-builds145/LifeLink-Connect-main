@@ -1,6 +1,7 @@
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { DashboardShell } from "@/components/lifelink/DashboardShell";
+import { SectionErrorBoundary } from "@/components/lifelink/SectionErrorBoundary";
 import { RequestForm } from "@/components/lifelink/RequestForm";
 import HospitalPatientRecords from "@/pages/HospitalPatientRecords";
 
@@ -282,6 +283,7 @@ export default function HospitalDashboard() {
     >
       {demoPresent && <DemoDataBanner />}
 
+      <SectionErrorBoundary key={tab} label={tab} scope="HospitalDashboard">
       {tab === "overview" && (
         <div className="mt-4 space-y-5">
           <section className="rounded-2xl border border-border bg-card p-5">
@@ -948,6 +950,7 @@ export default function HospitalDashboard() {
           </section>
         </div>
       )}
+      </SectionErrorBoundary>
     </DashboardShell>
   );
 }

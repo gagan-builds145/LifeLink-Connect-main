@@ -1,6 +1,7 @@
 import '@vly-ai/integrations';
 import { Toaster } from "@/components/ui/sonner";
 import { RequireAuth } from "@/components/RequireAuth";
+import { SectionErrorBoundary } from "@/components/lifelink/SectionErrorBoundary";
 import { RequireRole } from "@/components/lifelink/RequireRole";
 import { VlyToolbar } from "../vly-toolbar-readonly.tsx";
 import { ConvexAuthProvider } from "@convex-dev/auth/react";
@@ -42,6 +43,34 @@ const DonationCamps = lazy(() => import("./pages/DonationCamps.tsx"));
 const Privacy = lazy(() => import("./pages/Privacy.tsx"));
 const Terms = lazy(() => import("./pages/Terms.tsx"));
 const NotFound = lazy(() => import("./pages/NotFound.tsx"));
+
+/**
+ * Catches a rejected subscription thrown while a workspace page renders.
+ *
+ * A dashboard reads its queries at the top of the page component, so a panel
+ * boundary inside it cannot catch that throw — it happens before the panels
+ * exist. This boundary keeps the failure on the standard "section could not
+ * load" card, with a retry, instead of the global error screen, and starts
+ * fresh whenever the route changes.
+ */
+function WorkspaceBoundary({
+  label,
+  children,
+}: {
+  label: string;
+  children: React.ReactNode;
+}) {
+  const location = useLocation();
+  return (
+    <SectionErrorBoundary
+      key={`${location.pathname}${location.search}`}
+      label={label}
+      scope="Workspace"
+    >
+      {children}
+    </SectionErrorBoundary>
+  );
+}
 
 /**
  * The public homepage is signed-out only.
@@ -358,7 +387,9 @@ createRoot(document.getElementById("root")!).render(
                     description="Verification, inventory, camps, donor records and the audit trail require a verified Red Cross account."
                   >
                     <RequireRole roles={["blood_bank", "red_cross", "admin"]}>
-                      <RedCrossDashboard />
+                      <WorkspaceBoundary label="Red Cross dashboard">
+                        <RedCrossDashboard />
+                      </WorkspaceBoundary>
                     </RequireRole>
                   </RequireAuth>
                 }
@@ -372,7 +403,9 @@ createRoot(document.getElementById("root")!).render(
                     description="Request confirmation, inventory, camps and the audit trail require a verified Blood Bank account."
                   >
                     <RequireRole roles={["blood_bank"]}>
-                      <RedCrossDashboard />
+                      <WorkspaceBoundary label="Blood bank dashboard">
+                        <RedCrossDashboard />
+                      </WorkspaceBoundary>
                     </RequireRole>
                   </RequireAuth>
                 }
@@ -386,7 +419,9 @@ createRoot(document.getElementById("root")!).render(
                     description="Hospital requests, dispatch tracking and receipt confirmation require a verified hospital account."
                   >
                     <RequireRole roles={["hospital"]}>
-                      <HospitalDashboard />
+                      <WorkspaceBoundary label="Hospital dashboard">
+                        <HospitalDashboard />
+                      </WorkspaceBoundary>
                     </RequireRole>
                   </RequireAuth>
                 }
@@ -444,7 +479,9 @@ createRoot(document.getElementById("root")!).render(
                     description="Autonomous allocation, transfers and donor fallback require verified hospital, blood-bank or Red Cross access."
                   >
                     <RequireRole roles={["hospital", "blood_bank", "red_cross", "admin"]}>
-                      <SupplyCommand />
+                      <WorkspaceBoundary label="Supply command">
+                        <SupplyCommand />
+                      </WorkspaceBoundary>
                     </RequireRole>
                   </RequireAuth>
                 }
@@ -458,7 +495,9 @@ createRoot(document.getElementById("root")!).render(
                     description="Simulated mission control is available to verified facility staff and drone operations managers."
                   >
                     <RequireRole roles={["drone_ops", "admin", "hospital", "blood_bank", "red_cross"]}>
-                      <DroneOps />
+                      <WorkspaceBoundary label="Drone operations">
+                        <DroneOps />
+                      </WorkspaceBoundary>
                     </RequireRole>
                   </RequireAuth>
                 }
@@ -472,7 +511,9 @@ createRoot(document.getElementById("root")!).render(
                     description="Network health, integrations, AI metrics, safety events and audit logs are restricted to system administrators."
                   >
                     <RequireRole roles={["admin"]}>
-                      <AdminConsole />
+                      <WorkspaceBoundary label="Admin console">
+                        <AdminConsole />
+                      </WorkspaceBoundary>
                     </RequireRole>
                   </RequireAuth>
                 }

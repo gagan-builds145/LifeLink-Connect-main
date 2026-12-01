@@ -1,6 +1,7 @@
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { DashboardShell } from "@/components/lifelink/DashboardShell";
+import { SectionErrorBoundary } from "@/components/lifelink/SectionErrorBoundary";
 import {
   BatchDeadlineEditor,
   BloodTypeCoverage,
@@ -674,6 +675,7 @@ export default function RedCrossDashboard() {
     >
       {demoPresent && <DemoDataBanner />}
 
+      <SectionErrorBoundary key={tab} label={tab} scope="BloodBankDashboard">
       {tab === "overview" && (
         <div className="mt-4 space-y-5">
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -1344,6 +1346,7 @@ export default function RedCrossDashboard() {
           </div>
         </div>
       )}
+      </SectionErrorBoundary>
 
       <AddStockDialog open={addStockOpen} onOpenChange={setAddStockOpen} organizationName={org?.name ?? "your branch"} />
       <MovementDialog batch={moveBatch} onClose={() => setMoveBatch(null)} onDone={() => undefined} />

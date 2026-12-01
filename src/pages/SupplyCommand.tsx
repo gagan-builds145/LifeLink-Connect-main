@@ -1,6 +1,7 @@
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { DashboardShell } from "@/components/lifelink/DashboardShell";
+import { SectionErrorBoundary } from "@/components/lifelink/SectionErrorBoundary";
 import { OrganizationMapPanel } from "@/components/lifelink/OrganizationMapPanel";
 import {
   BloodGroupChip,
@@ -454,6 +455,7 @@ export default function SupplyCommand() {
         />
       </div>
 
+      <SectionErrorBoundary key={tab} label={tab} scope="SupplyCommand">
       {tab === "allocation" && (
         <div className="grid gap-4 xl:grid-cols-[320px_1fr]">
           <Panel
@@ -1317,6 +1319,7 @@ Accept: application/json
           </div>
         </div>
       )}
+      </SectionErrorBoundary>
 
       <Dialog
         open={receiptTarget != null}

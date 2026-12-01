@@ -1,5 +1,6 @@
 import { api } from "@/convex/_generated/api";
 import { DashboardShell } from "@/components/lifelink/DashboardShell";
+import { SectionErrorBoundary } from "@/components/lifelink/SectionErrorBoundary";
 import {
   NETWORK_MAP_NOTE,
   NetworkMap,
@@ -389,6 +390,7 @@ export default function DroneOps() {
         />
       </div>
 
+      <SectionErrorBoundary key={tab} label={tab} scope="DroneOps">
       {tab === "live" && (
         <div className="grid gap-4 xl:grid-cols-[330px_1fr]">
           <div className="space-y-4">
@@ -1360,6 +1362,7 @@ export default function DroneOps() {
           </Section>
         </div>
       )}
+      </SectionErrorBoundary>
     </DashboardShell>
   );
 }

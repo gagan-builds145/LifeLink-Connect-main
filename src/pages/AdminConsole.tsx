@@ -1,5 +1,6 @@
 import { api } from "@/convex/_generated/api";
 import { DashboardShell } from "@/components/lifelink/DashboardShell";
+import { SectionErrorBoundary } from "@/components/lifelink/SectionErrorBoundary";
 import { DemoBadge, StatCard } from "@/components/lifelink/ui-bits";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -290,6 +291,7 @@ export default function AdminConsole() {
         </div>
       ) : (
         <>
+          <SectionErrorBoundary key={tab} label={tab} scope="AdminConsole">
           {tab === "overview" && (
             <div className="space-y-4">
               <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-4">
@@ -1752,6 +1754,7 @@ export default function AdminConsole() {
               </Panel>
             </div>
           )}
+          </SectionErrorBoundary>
         </>
       )}
     </DashboardShell>

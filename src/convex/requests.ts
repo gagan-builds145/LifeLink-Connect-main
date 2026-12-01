@@ -573,10 +573,15 @@ export const listForStaff = query({
 });
 
 export const getDetail = query({
-  args: { id: v.id("bloodRequests") },
+  // The route id comes straight from the URL, so it is validated here instead
+  // of by the argument validator: a truncated or mistyped link must show the
+  // "not available" state, not reject the page's subscription.
+  args: { id: v.string() },
   handler: async (ctx, args) => {
     const user = await requireUser(ctx);
-    const request = await ctx.db.get(args.id);
+    const requestId = ctx.db.normalizeId("bloodRequests", args.id);
+    if (!requestId) return null;
+    const request = await ctx.db.get(requestId);
     if (!request) return null;
 
     const full = await isFullViewer(ctx, user, request);

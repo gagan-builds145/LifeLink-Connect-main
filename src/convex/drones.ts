@@ -168,7 +168,14 @@ export const listBases = query({
     const user = await optionalUser(ctx);
     if (!user) return [];
     const role = roleOf(user);
-    if (role !== "admin" && role !== "drone_ops" && role !== "hospital" && role !== "red_cross") {
+    // Blood banks are part of the delivery network too, and /drones admits them.
+    if (
+      role !== "admin" &&
+      role !== "drone_ops" &&
+      role !== "hospital" &&
+      role !== "red_cross" &&
+      role !== "blood_bank"
+    ) {
       return [];
     }
     const bases = await ctx.db.query("droneBases").collect();
@@ -1391,7 +1398,7 @@ export const overview = query({
     const user = await optionalUser(ctx);
     if (!user) return null;
     const role = roleOf(user);
-    if (!["admin", "drone_ops", "hospital", "red_cross"].includes(role)) return null;
+    if (!["admin", "drone_ops", "hospital", "red_cross", "blood_bank"].includes(role)) return null;
     const drones = await ctx.db.query("drones").collect();
     const missions = await ctx.db.query("droneMissions").collect();
     const orgId = user.organizationId;

@@ -1318,7 +1318,9 @@ export const networkFacilities = query({
     // Granted roles, not the active workspace: the admin console subscribes to
     // this unconditionally, so a multi-role admin working from another
     // workspace must not get a rejected subscription.
-    if (!hasAnyRole(user, ["admin", "hospital", "red_cross", "drone_ops"])) {
+    // Blood banks receive drone deliveries and read this list on /drones, which
+    // admits them; leaving them out made the subscription reject the page.
+    if (!hasAnyRole(user, ["admin", "hospital", "red_cross", "blood_bank", "drone_ops"])) {
       throw new Error("Your role cannot view the facility network.");
     }
     const orgs = await ctx.db.query("organizations").collect();

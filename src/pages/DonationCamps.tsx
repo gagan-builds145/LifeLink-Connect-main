@@ -35,7 +35,10 @@ import { Link, useNavigate } from "react-router";
 import { toast } from "sonner";
 
 export default function DonationCamps() {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
+  // A legacy guest identity is not an account: the registration query requires a
+  // real account, so the page must not subscribe for a guest.
+  const signedIn = isAuthenticated && user?.isAnonymous !== true;
   const navigate = useNavigate();
   const [city, setCity] = useState("all");
   const [busy, setBusy] = useState<string | null>(null);
@@ -46,7 +49,7 @@ export default function DonationCamps() {
   });
   const registrations = useQuery(
     api.camps.myRegistrations,
-    isAuthenticated ? {} : "skip",
+    signedIn ? {} : "skip",
   );
   const register = useMutation(api.camps.register);
   const cancel = useMutation(api.camps.cancelRegistration);
@@ -63,7 +66,7 @@ export default function DonationCamps() {
   const demoPresent = (camps ?? []).some((c) => c.isDemo);
 
   const handleRegister = async (campId: string, title: string) => {
-    if (!isAuthenticated) {
+    if (!signedIn) {
       navigate("/login?returnTo=%2Fdonation-camps");
       return;
     }

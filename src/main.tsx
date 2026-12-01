@@ -6,7 +6,7 @@ import { VlyToolbar } from "../vly-toolbar-readonly.tsx";
 import { ConvexAuthProvider } from "@convex-dev/auth/react";
 import { ConvexReactClient } from "convex/react";
 import { useAuth } from "@/hooks/use-auth";
-import { resolveHomeRoute } from "@/lib/home-routing";
+import { readLandingIntent, resolveHomeRoute } from "@/lib/home-routing";
 import { isAuthInProgress } from "@/lib/auth-progress";
 import React, { StrictMode, createContext, useContext, useEffect, lazy, Suspense } from "react";
 import { createRoot } from "react-dom/client";
@@ -58,7 +58,9 @@ function HomeRoute() {
     isLoading,
     isAuthenticated,
     role: user?.role,
+    isAnonymous: user?.isAnonymous === true,
     authInProgress: isAuthInProgress(),
+    landingIntent: readLandingIntent(location.state),
   });
   // The public landing page is for signed-out visitors only: a signed-in
   // visitor is always sent to their own workspace, even via the app icon.

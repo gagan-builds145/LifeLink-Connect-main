@@ -8,7 +8,12 @@ import {
   resendSecondsRemaining,
   startAuthProgress,
 } from "../src/lib/auth-progress";
-import { resolveHomeRoute, resolveLogoHref } from "../src/lib/home-routing";
+import {
+  LOGO_LANDING_STATE,
+  readLandingIntent,
+  resolveHomeRoute,
+  resolveLogoHref,
+} from "../src/lib/home-routing";
 import { dashboardPathForRole } from "../src/lib/roles";
 
 /**
@@ -125,6 +130,56 @@ describe("home navigation: public, in-progress and authenticated", () => {
     expect(
       resolveHomeRoute({ isLoading: false, isAuthenticated: true, role: "user" }),
     ).toEqual({ type: "redirect", to: "/signup" });
+  });
+
+  test("a legacy guest session sees the landing page, never role setup", () => {
+    // The old demo path created anonymous identities. They are not accounts, so
+    // `/` must keep the public page — including for a guest that somehow still
+    // carries a role — instead of stranding a signed-out visitor on the picker.
+    expect(
+      resolveHomeRoute({
+        isLoading: false,
+        isAuthenticated: true,
+        isAnonymous: true,
+        role: "user",
+      }),
+    ).toEqual({ type: "landing" });
+    expect(
+      resolveHomeRoute({
+        isLoading: false,
+        isAuthenticated: true,
+        isAnonymous: true,
+        role: "community",
+      }),
+    ).toEqual({ type: "landing" });
+  });
+
+  test("the app icon's landing intent reaches the public page from any state", () => {
+    expect(
+      resolveHomeRoute({ isLoading: false, isAuthenticated: false, landingIntent: true }),
+    ).toEqual({ type: "landing" });
+    expect(
+      resolveHomeRoute({
+        isLoading: false,
+        isAuthenticated: true,
+        role: "user",
+        landingIntent: true,
+      }),
+    ).toEqual({ type: "landing" });
+    expect(
+      resolveHomeRoute({
+        isLoading: false,
+        isAuthenticated: true,
+        role: "hospital",
+        landingIntent: true,
+      }),
+    ).toEqual({ type: "landing" });
+
+    // The intent is carried in router state and read back defensively.
+    expect(resolveLogoHref()).toBe("/");
+    expect(readLandingIntent(LOGO_LANDING_STATE)).toBe(true);
+    expect(readLandingIntent(null)).toBe(false);
+    expect(readLandingIntent({ land: "yes" })).toBe(false);
   });
 
   test("after sign-out the marker is cleared and home is public again", () => {

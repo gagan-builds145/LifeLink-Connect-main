@@ -1,3 +1,4 @@
+import { LOGO_LANDING_STATE } from "@/lib/home-routing";
 import { dashboardPathForRole, hasDashboardRole } from "@/lib/roles";
 import { useAuth } from "@/hooks/use-auth";
 import { cn } from "@/lib/utils";
@@ -44,13 +45,15 @@ export function LifeLinkLogo({
   onDark?: boolean;
 }) {
   const { isAuthenticated, user } = useAuth();
-  const destination =
-    isAuthenticated && hasDashboardRole(user?.role)
-      ? dashboardPathForRole(user?.role)
-      : "/";
+  // A guest identity is not an account: it never owns a workspace, so the icon
+  // must keep the public landing page reachable for it.
+  const canOpenWorkspace =
+    isAuthenticated && user?.isAnonymous !== true && hasDashboardRole(user?.role);
+  const destination = canOpenWorkspace ? dashboardPathForRole(user?.role) : "/";
   return (
     <Link
       to={destination}
+      state={canOpenWorkspace ? undefined : LOGO_LANDING_STATE}
       aria-label="LifeLink home"
       className={cn(
         "group inline-flex items-center gap-2.5 outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-2 rounded-lg",

@@ -10,6 +10,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import logo from "@/assets/logo.svg";
 import { useAuth } from "@/hooks/use-auth";
+import { LOGO_LANDING_STATE } from "@/lib/home-routing";
 import { dashboardPathForRole, hasDashboardRole } from "@/lib/roles";
 import { Home, LogOut } from "lucide-react";
 import { useNavigate } from "react-router";
@@ -19,12 +20,14 @@ export function LogoDropdown() {
   const { isAuthenticated, user } = useAuth();
   const logout = useLogoutConfirmation();
   const navigate = useNavigate();
+  const canOpenWorkspace =
+    isAuthenticated && user?.isAnonymous !== true && hasDashboardRole(user?.role);
 
   const handleGoHome = () => {
-    if (isAuthenticated && hasDashboardRole(user?.role)) {
+    if (canOpenWorkspace) {
       navigate(dashboardPathForRole(user?.role));
     } else {
-      navigate("/");
+      navigate("/", { state: LOGO_LANDING_STATE });
     }
   };
 
@@ -45,7 +48,7 @@ export function LogoDropdown() {
       <DropdownMenuContent align="start" className="w-48">
         <DropdownMenuItem onClick={handleGoHome} className="cursor-pointer">
           <Home className="mr-2 h-4 w-4" />
-          {isAuthenticated && hasDashboardRole(user?.role) ? "My dashboard" : "Landing Page"}
+          {canOpenWorkspace ? "My dashboard" : "Landing Page"}
         </DropdownMenuItem>
         {isAuthenticated && (
           <>

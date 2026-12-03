@@ -1,0 +1,125 @@
+{
+  "model": "ann_donor_response",
+  "architecture": "Dense(32,relu)->Dropout(.2)->Dense(16,relu)->Dropout(.2)->Dense(1,sigmoid)",
+  "version": "ann-donor-20261202-134703",
+  "trained_at": "2026-12-02T13:47:06.128537+00:00",
+  "duration_seconds": 2.567,
+  "environment": {
+    "python": "3.12.3",
+    "platform": "Linux-4.19.0-gvisor-x86_64-with-glibc2.39",
+    "tensorflow": "2.17.1",
+    "keras": "3.5.0",
+    "numpy": "1.26.4",
+    "device": "CPU",
+    "gpus": [],
+    "random_seed": 42
+  },
+  "synthetic": true,
+  "dataset_label": "deterministic synthetic consented donor-response sample",
+  "dataset_provenance": "Generated in-process by app.donor_model.synthetic_donor_samples(); no real donor records.",
+  "dataset": {
+    "samples": 900,
+    "features": 4,
+    "train": 612,
+    "validation": 108,
+    "test": 180,
+    "positive_test": 149,
+    "class_weight": {
+      "0": 2.9423076923076925,
+      "1": 0.6023622047244095
+    }
+  },
+  "feature_names": [
+    "distance_km",
+    "days_since_donation",
+    "previous_donations",
+    "prior_response_rate"
+  ],
+  "metrics": {
+    "accuracy": 0.7666666666666667,
+    "precision": 0.8282208588957055,
+    "recall": 0.9060402684563759,
+    "f1": 0.8653846153846154,
+    "roc_auc": 0.6787183373024465,
+    "brier_score": 0.21139829249336356,
+    "confusion_matrix": [
+      [
+        3,
+        28
+      ],
+      [
+        14,
+        135
+      ]
+    ],
+    "roc_curve_points": 51,
+    "train_size": 612,
+    "validation_size": 108,
+    "test_size": 180
+  },
+  "epochs_completed": 13,
+  "training_history": {
+    "accuracy": [
+      0.733660101890564,
+      0.7026143670082092,
+      0.6225489974021912,
+      0.6339869499206543,
+      0.6029411554336548,
+      0.6045751571655273,
+      0.5833333134651184,
+      0.601307213306427,
+      0.5915032625198364,
+      0.5866013169288635,
+      0.6062091588973999,
+      0.6225489974021912,
+      0.648692786693573
+    ],
+    "loss": [
+      0.7604933381080627,
+      0.7214829325675964,
+      0.7158503532409668,
+      0.7076820135116577,
+      0.6907606720924377,
+      0.6954250931739807,
+      0.6849281191825867,
+      0.6828145980834961,
+      0.6860267519950867,
+      0.6839339137077332,
+      0.6760768294334412,
+      0.6801105737686157,
+      0.6738746166229248
+    ],
+    "val_accuracy": [
+      0.8055555820465088,
+      0.6574074029922485,
+      0.5740740895271301,
+      0.5555555820465088,
+      0.5555555820465088,
+      0.5462962985038757,
+      0.5462962985038757,
+      0.5648148059844971,
+      0.5555555820465088,
+      0.5555555820465088,
+      0.5648148059844971,
+      0.5648148059844971,
+      0.5648148059844971
+    ],
+    "val_loss": [
+      0.6652248501777649,
+      0.6819988489151001,
+      0.6926231384277344,
+      0.701892614364624,
+      0.7038864493370056,
+      0.707770049571991,
+      0.7094458937644958,
+      0.7068004608154297,
+      0.7057214379310608,
+      0.701225757598877,
+      0.6899879574775696,
+      0.6833385825157166,
+      0.6814216375350952
+    ]
+  },
+  "validation_method": "Stratified 64/16/20 train/validation/test split with seed 42; the 20% test rows use the same split seed and fraction as the Random Forest comparison.",
+  "constraints": "Consent required. Not used for medical eligibility or clinical compatibility."
+}

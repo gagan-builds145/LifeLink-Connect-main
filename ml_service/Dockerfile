@@ -13,6 +13,14 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
+# No apt packages are needed for the native libraries: the pinned wheels vendor
+# everything they link against. scikit-learn and xgboost-cpu each ship an
+# auditwheel-renamed libgomp (libgomp-a34b3233.so.1.0.0) that is loaded through
+# their own RPATH, and the TensorFlow/Keras wheels link no OpenMP runtime at
+# all, so nothing here references a bare libgomp.so.1 that slim would have to
+# provide. The build-time verification below fails the build if any of that
+# stops being true.
+
 # Runtime + deep-learning extras (TensorFlow CPU, Keras 3.5.0) in one layer.
 COPY requirements.txt requirements-deep.txt ./
 RUN pip install --no-cache-dir -r requirements.txt -r requirements-deep.txt \
@@ -32,6 +40,10 @@ COPY --chown=lifelink:lifelink scripts ./scripts
 RUN ML_REQUIRE_AUTH=false python scripts/verify_runtime.py \
     > /tmp/runtime-verification.json \
     || (cat /tmp/runtime-verification.json; exit 1)
+
+# Echo a one-line outcome so a plain-progress build log shows that the check
+# really ran (and not just that the layer was cached or skipped).
+RUN python -c "import json; d=json.load(open('/tmp/runtime-verification.json')); print('build-time verification: ok=%s checks=%d failures=%s' % (d['ok'], len(d['models']), d['failures']))"
 
 USER lifelink
 

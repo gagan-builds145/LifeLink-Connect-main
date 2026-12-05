@@ -56,6 +56,11 @@ jobs:
       - name: Build image and run scripts/container_verify.sh
         working-directory: ml_service
         shell: bash
+        env:
+          # Plain progress streams each build step's own output, so the log
+          # shows the build-time verify_runtime.py result rather than a
+          # collapsed layer.
+          ML_BUILD_FLAGS: "--progress=plain"
         # pipefail keeps the script's failure as the step's failure while the log
         # is captured for upload.
         run: |

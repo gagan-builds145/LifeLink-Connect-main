@@ -32,7 +32,11 @@ cleanup() {
 trap cleanup EXIT
 
 echo "== 1. build =="
-"$ENGINE" build -t "$IMAGE" .
+# ML_BUILD_FLAGS lets CI pass e.g. --progress=plain so the build-time runtime
+# verification output appears in the job log instead of a collapsed step.
+docker_build_flags=()
+read -r -a docker_build_flags <<< "${ML_BUILD_FLAGS:-}"
+"$ENGINE" build ${docker_build_flags[@]+"${docker_build_flags[@]}"} -t "$IMAGE" .
 
 echo "== 2. start =="
 cleanup

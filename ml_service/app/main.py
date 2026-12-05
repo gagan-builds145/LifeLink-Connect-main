@@ -687,6 +687,7 @@ async def train_demand(request: DemandTrainRequest) -> dict:
 
 
 @app.post("/v1/predict/demand", dependencies=[Depends(require_token)])
+@app.post("/v1/demand/forecast", dependencies=[Depends(require_token)])
 @app.post("/ai/demand/predict", dependencies=[Depends(require_token)])
 async def predict_demand(request: DemandPredictRequest) -> dict:
     series = normalize_points(_points(request.points), request.blood_group, request.component)
@@ -754,6 +755,7 @@ async def train_donor(request: DonorTrainRequest) -> dict:
 
 
 @app.post("/v1/predict/donor", dependencies=[Depends(require_token)])
+@app.post("/v1/donor/predict", dependencies=[Depends(require_token)])
 @app.post("/ai/donor-response/predict", dependencies=[Depends(require_token)])
 async def predict_donor(request: DonorPredictRequest) -> dict:
     sample = DonorSample(
@@ -823,6 +825,7 @@ async def predict_donor_batch(request: DonorBatchPredictRequest) -> dict:
 
 
 @app.post("/v1/detect/anomalies", dependencies=[Depends(require_token)])
+@app.post("/v1/inventory/anomaly", dependencies=[Depends(require_token)])
 @app.post("/ai/inventory/anomaly-detect", dependencies=[Depends(require_token)])
 async def detect_anomalies(request: AnomalyDetectRequest) -> dict:
     observations = [

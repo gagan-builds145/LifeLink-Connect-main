@@ -1,0 +1,73 @@
+name: ML service image
+
+# Builds the CPU inference image for ml_service and proves it actually serves
+# the six trained models, because the Dockerfile's build-time verification has
+# never been exercised on a machine without a container engine.
+#
+# scripts/container_verify.sh is the single source of truth for the checks:
+# build, start with ML_REQUIRE_AUTH=true, wait for /livez, reject a missing and
+# an invalid token with 401, run a real inference through every model, inspect
+# the HEALTHCHECK status and confirm the service recovers after a restart.
+
+on:
+  push:
+    paths:
+      - "ml_service/**"
+      - ".github/workflows/ml-service-image.yml"
+  pull_request:
+    paths:
+      - "ml_service/**"
+      - ".github/workflows/ml-service-image.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ml-service-image-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-verify:
+    name: Build image and verify all six models
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Reclaim runner disk space
+        shell: bash
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+            /opt/hostedtoolcache/CodeQL /usr/local/share/boost || true
+          df -h /
+
+      - name: Show the build context
+        working-directory: ml_service
+        shell: bash
+        run: |
+          echo "Dockerfile: $(wc -l < Dockerfile) lines"
+          ls artifacts | head -30
+          echo "--- artifacts/deep ---"; ls artifacts/deep
+          echo "--- artifacts/versions ---"; ls artifacts/versions
+          du -sh artifacts
+
+      - name: Build image and run scripts/container_verify.sh
+        working-directory: ml_service
+        shell: bash
+        # pipefail keeps the script's failure as the step's failure while the log
+        # is captured for upload.
+        run: |
+          set -o pipefail
+          ML_IMAGE="lifelink-ml:ci-${GITHUB_SHA::12}" \
+            bash scripts/container_verify.sh 2>&1 | tee "$RUNNER_TEMP/container-verify.log"
+
+      - name: Upload verification log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: container-verify-log
+          path: ${{ runner.temp }}/container-verify.log
+          if-no-files-found: warn
+          retention-days: 14

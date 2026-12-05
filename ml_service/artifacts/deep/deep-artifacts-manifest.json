@@ -1,14 +1,14 @@
 {
-  "checked_at": "2026-12-02T13:49:02.368667+00:00",
+  "checked_at": "2026-12-03T10:08:02.165961+00:00",
   "artifacts_dir": "/workspace/chats/a430e3c492525eef9ac71448/ml_service/artifacts/deep",
   "models": {
     "ANN": {
       "prefix": "ann-donor",
-      "metadata": "ann-donor-20261202-134703.metadata.json",
+      "metadata": "ann-donor-20261203-100635.metadata.json",
       "ready": true,
-      "version": "ann-donor-20261202-134703",
-      "trained_at": "2026-12-02T13:47:06.128537+00:00",
-      "duration_seconds": 2.567,
+      "version": "ann-donor-20261203-100635",
+      "trained_at": "2026-12-03T10:06:38.794854+00:00",
+      "duration_seconds": 3.24,
       "environment": {
         "python": "3.12.3",
         "platform": "Linux-4.19.0-gvisor-x86_64-with-glibc2.39",
@@ -20,51 +20,51 @@
         "random_seed": 42
       },
       "metrics": {
-        "accuracy": 0.7666666666666667,
-        "precision": 0.8282208588957055,
-        "recall": 0.9060402684563759,
-        "f1": 0.8653846153846154,
-        "roc_auc": 0.6787183373024465,
-        "brier_score": 0.21139829249336356,
+        "accuracy": 0.6666666666666666,
+        "precision": 0.8617886178861789,
+        "recall": 0.7114093959731543,
+        "f1": 0.7794117647058824,
+        "roc_auc": 0.6131197228837412,
+        "brier_score": 0.2303238678149396,
         "confusion_matrix": [
           [
-            3,
-            28
+            14,
+            17
           ],
           [
-            14,
-            135
+            43,
+            106
           ]
         ],
-        "roc_curve_points": 51,
+        "roc_curve_points": 52,
         "train_size": 612,
         "validation_size": 108,
         "test_size": 180
       },
       "files": {
         "metadata": {
-          "path": "deep/ann-donor-20261202-134703.metadata.json",
-          "bytes": 3282,
-          "sha256": "f844f924776494bdfe8e515fbee0b183403246472161dff96fe8d10743a45d8b"
+          "path": "deep/ann-donor-20261203-100635.metadata.json",
+          "bytes": 3285,
+          "sha256": "a0fd6741d8ac443ded858021a8383a768429e865bc8083ea4f42e4e71745137c"
         },
         "artifact": {
-          "path": "deep/ann-donor-20261202-134703.keras",
+          "path": "deep/ann-donor-20261203-100635.keras",
           "bytes": 33702,
-          "sha256": "8fa774171d654c5e39abc499b1666ddb7a00728517388f4a2c7ccf01021f68e2"
+          "sha256": "c7d2f5d2310d59f51344ef788c716f5f72d9b2e4aa7216a113389d83fcc6b90b"
         },
         "scaler": {
-          "path": "deep/ann-donor-20261202-134703.scaler.joblib",
+          "path": "deep/ann-donor-20261203-100635.scaler.joblib",
           "bytes": 711,
           "sha256": "ef7eee63d74626bcd90ab6fe3281ab302e1a2d00e0a5b3bcfde76fda3a627783"
         },
         "history": {
-          "path": "deep/ann-donor-20261202-134703.history.json",
-          "bytes": 1522,
-          "sha256": "2160dac3242837ddae3cfa8119b40c0aa48ac66952b20a9927e069c6ec028b59"
+          "path": "deep/ann-donor-20261203-100635.history.json",
+          "bytes": 1526,
+          "sha256": "7ed55274cbe722ccc59e6982dcfb946976402125f359903c360f9ad5ccbb1e8a"
         }
       },
       "inference": {
-        "output": 0.628493,
+        "output": 0.488285,
         "shape": [
           1
         ]
@@ -73,11 +73,11 @@
     },
     "LSTM": {
       "prefix": "lstm-demand",
-      "metadata": "lstm-demand-20261202-134706.metadata.json",
+      "metadata": "lstm-demand-20261203-100638.metadata.json",
       "ready": true,
-      "version": "lstm-demand-20261202-134706",
-      "trained_at": "2026-12-02T13:48:42.036936+00:00",
-      "duration_seconds": 95.908,
+      "version": "lstm-demand-20261203-100638",
+      "trained_at": "2026-12-03T10:07:41.117468+00:00",
+      "duration_seconds": 62.322,
       "environment": {
         "python": "3.12.3",
         "platform": "Linux-4.19.0-gvisor-x86_64-with-glibc2.39",
@@ -89,12 +89,12 @@
         "random_seed": 42
       },
       "metrics": {
-        "mae": 0.39089331344938744,
-        "rmse": 0.5386015507628297,
-        "mape": 8.924145658145193,
+        "mae": 0.4337594126369439,
+        "rmse": 0.5918028952991233,
+        "mape": 9.518475530873399,
         "baseline_mae": 0.7355129551820728,
         "baseline_rmse": 1.1326168552852949,
-        "mae_improvement_pct": 46.85,
+        "mae_improvement_pct": 41.03,
         "train_size": 7520,
         "validation_size": 1632,
         "holdout_size": 1632,
@@ -102,28 +102,28 @@
       },
       "files": {
         "metadata": {
-          "path": "deep/lstm-demand-20261202-134706.metadata.json",
-          "bytes": 11896,
-          "sha256": "2c43e7a72c11787db382547e5948c485569841981b7fe239c63ff4775f666d45"
+          "path": "deep/lstm-demand-20261203-100638.metadata.json",
+          "bytes": 6981,
+          "sha256": "408a2cfaea7658ac686debd1a2412e289b8e6bf76cd24557421a1f9feac54db0"
         },
         "artifact": {
-          "path": "deep/lstm-demand-20261202-134706.keras",
+          "path": "deep/lstm-demand-20261203-100638.keras",
           "bytes": 85235,
-          "sha256": "2c388ed3ab0be8b4991bed105c2b4d910026cfcbd42412607afd64c4ad763bcc"
+          "sha256": "512e9467d64c9bf80526b9131d8eb2a6167ea542ed160f994657f22253023ceb"
         },
         "scaler": {
-          "path": "deep/lstm-demand-20261202-134706.scaler.joblib",
+          "path": "deep/lstm-demand-20261203-100638.scaler.joblib",
           "bytes": 623,
           "sha256": "ecbc10959237ed41c1d3a8499dc99cb21635a68095467f7d4c4f596cc5bcc2c7"
         },
         "history": {
-          "path": "deep/lstm-demand-20261202-134706.history.json",
-          "bytes": 10554,
-          "sha256": "6a75802794ec8bd1ad971c8ebcea5b495c6c84104da8306f3b6dd972688c93e7"
+          "path": "deep/lstm-demand-20261203-100638.history.json",
+          "bytes": 5640,
+          "sha256": "6baf9abf7fac8200e05075139867e942ce1444feb22a4b73370bc7eed766fdbd"
         }
       },
       "inference": {
-        "output": 0.965773,
+        "output": 0.996236,
         "shape": [
           1
         ]
@@ -132,11 +132,11 @@
     },
     "Autoencoder": {
       "prefix": "autoencoder-inventory",
-      "metadata": "autoencoder-inventory-20261202-134842.metadata.json",
+      "metadata": "autoencoder-inventory-20261203-100741.metadata.json",
       "ready": true,
-      "version": "autoencoder-inventory-20261202-134842",
-      "trained_at": "2026-12-02T13:48:51.165667+00:00",
-      "duration_seconds": 9.127,
+      "version": "autoencoder-inventory-20261203-100741",
+      "trained_at": "2026-12-03T10:07:54.533701+00:00",
+      "duration_seconds": 13.415,
       "environment": {
         "python": "3.12.3",
         "platform": "Linux-4.19.0-gvisor-x86_64-with-glibc2.39",
@@ -148,15 +148,15 @@
         "random_seed": 42
       },
       "metrics": {
-        "precision": 0.625,
+        "precision": 0.7142857142857143,
         "recall": 1.0,
-        "f1": 0.7692307692307693,
-        "false_positive_rate": 0.06382978723404255,
-        "threshold": 0.18667639493574611,
+        "f1": 0.8333333333333334,
+        "false_positive_rate": 0.0425531914893617,
+        "threshold": 1.8067821443534218,
         "confusion_matrix": [
           [
-            44,
-            3
+            45,
+            2
           ],
           [
             0,
@@ -169,28 +169,28 @@
       },
       "files": {
         "metadata": {
-          "path": "deep/autoencoder-inventory-20261202-134842.metadata.json",
-          "bytes": 9960,
-          "sha256": "d2fa4938541840ac60e9794d5ecaba26803c90aa1fffe66842317dc25a826652"
+          "path": "deep/autoencoder-inventory-20261203-100741.metadata.json",
+          "bytes": 9907,
+          "sha256": "21c6411bd116c82f40bd4560a7dc338ea51c9493336fb0c30c467051ab62b1cb"
         },
         "artifact": {
-          "path": "deep/autoencoder-inventory-20261202-134842.keras",
+          "path": "deep/autoencoder-inventory-20261203-100741.keras",
           "bytes": 27997,
-          "sha256": "b07bdb942fb54564bf93b2830b0da0c02cc81e4a0724deab5b86060ef00a46c8"
+          "sha256": "68410dd3f7b69c24bbf24e89534ab32b7326d57ea6e2d0d45903a724ce6cfde2"
         },
         "scaler": {
-          "path": "deep/autoencoder-inventory-20261202-134842.scaler.joblib",
+          "path": "deep/autoencoder-inventory-20261203-100741.scaler.joblib",
           "bytes": 767,
           "sha256": "d2defc06dbfcb2d0fa6044fa756496a017c1878123db7677d0a2e451485e7dd1"
         },
         "history": {
-          "path": "deep/autoencoder-inventory-20261202-134842.history.json",
-          "bytes": 8054,
-          "sha256": "9bd365e204a47749ae1364e497c9c7501822a6b308b90862cd9e20f714bfbe4c"
+          "path": "deep/autoencoder-inventory-20261203-100741.history.json",
+          "bytes": 7989,
+          "sha256": "645181d3bee2630aef7ddc02805481197b006a8f45d81df2a12f921126c21a7d"
         }
       },
       "inference": {
-        "reconstruction_mse": 47.636341,
+        "reconstruction_mse": 8.878319,
         "shape": [
           1,
           7

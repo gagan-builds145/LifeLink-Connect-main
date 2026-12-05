@@ -26,7 +26,9 @@ with **TensorFlow 2.17.1 (CPU)**, Keras 3.5.0, XGBoost 2.1.4 and
 scikit-learn 1.6.1; the **66-test suite** passes. `requirements.txt` pins
 scikit-learn to the version the joblib artifacts were fitted with and selects
 the NumPy/SciPy wheels appropriate to each interpreter. The Dockerfile targets
-3.13; the image was not built here because Docker is unavailable.
+**Python 3.12** (`tensorflow-cpu==2.17.1` has no cp313 wheel); the dependency set
+was reinstalled from scratch on 3.12.3 and all six models were loaded and run
+from it, but the image itself was not built here because Docker is unavailable.
 
 Deep training on CPU took about 3 minutes for all three networks. The Colab
 notebook remains the way to retrain on a GPU; it is no longer required to
@@ -232,5 +234,15 @@ docker run --rm -p 8000:8000 `
 The image sets `ML_REQUIRE_AUTH=true`, so the token is mandatory. Its health
 check uses `/livez`, which does not expose model metadata.
 
+Build-time verification: the Dockerfile runs `scripts/verify_runtime.py`, which
+loads the Keras, scikit-learn and XGBoost artifacts and runs one real inference
+through each route, so an image whose wheels cannot deserialize the artifacts
+fails to build. `scripts/container_verify.sh` builds, starts, probes
+missing/invalid tokens, re-runs that check with the real token and exercises a
+restart.
+
 The image includes the checked-in artifacts. Set a persistent volume or retrain
 from Convex after deployment if you want deployment-specific models.
+
+Hosting, token rotation and the Convex wiring are covered in
+[`docs/ml-service-deployment.md`](../docs/ml-service-deployment.md).

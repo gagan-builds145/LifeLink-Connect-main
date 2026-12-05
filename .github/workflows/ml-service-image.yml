@@ -71,3 +71,18 @@ jobs:
           path: ${{ runner.temp }}/container-verify.log
           if-no-files-found: warn
           retention-days: 14
+
+      # Actions logs and artifacts need a signed-in session, so the script's own
+      # output is republished on the public run summary. The token is never
+      # printed by container_verify.sh, so nothing secret can land here.
+      - name: Publish the verification report on the run summary
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo '### ML service container verification'
+            echo ''
+            echo '```'
+            tail -n 80 "$RUNNER_TEMP/container-verify.log" 2>/dev/null || echo 'no log captured'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

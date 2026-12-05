@@ -26,9 +26,13 @@ with **TensorFlow 2.17.1 (CPU)**, Keras 3.5.0, XGBoost 2.1.4 and
 scikit-learn 1.6.1; the **66-test suite** passes. `requirements.txt` pins
 scikit-learn to the version the joblib artifacts were fitted with and selects
 the NumPy/SciPy wheels appropriate to each interpreter. The Dockerfile targets
-**Python 3.12** (`tensorflow-cpu==2.17.1` has no cp313 wheel); the dependency set
-was reinstalled from scratch on 3.12.3 and all six models were loaded and run
-from it, but the image itself was not built here because Docker is unavailable.
+**Python 3.12** (`tensorflow-cpu==2.17.1` has no cp313 wheel) and installs both
+`requirements.txt` and `requirements-deep.txt`, so the LSTM, ANN and Autoencoder
+routes are served by the image instead of returning 503. The image is built on a
+real Docker host by the [`ML service image`](../.github/workflows/ml-service-image.yml)
+GitHub Actions workflow, which also runs `scripts/container_verify.sh` against
+the running container: authenticated inference through all six models, 401s for
+missing and invalid tokens, and restart recovery.
 
 Deep training on CPU took about 3 minutes for all three networks. The Colab
 notebook remains the way to retrain on a GPU; it is no longer required to

@@ -1,3 +1,30 @@
+# IMPORTANT STATUS CORRECTION — 6 December 2026
+
+## Current deployment status: NOT PRODUCTION-READY
+
+This report contains historical verification claims that must not be treated as proof of current ClamAV operation.
+
+Current findings:
+
+- Railway ClamAV startup is not yet verified.
+- The Railway container previously reached 991 MB under its 1 GB memory limit.
+- ClamAV loaded approximately 3.6 million signatures but subsequently exited.
+- The actual termination reason has not yet been conclusively established.
+- Automated protocol tests do not prove that a real ClamAV daemon is operational.
+- Cloudflare Tunnel provides network tunnelling; it does not itself run ClamAV.
+- Real EICAR detection against the deployed ClamAV engine remains to be verified.
+
+**Security restriction:** Keep medical documents quarantined unless the scanner returns a verified CLEAN result.
+
+Production approval requires:
+1. ClamAV starts successfully.
+2. `/health` returns HTTP 200 with `ready: true`.
+3. A real EICAR test returns INFECTED.
+4. A clean-file test returns CLEAN.
+5. Scanner failure continues to fail closed.
+6. Memory remains within the hosting limit.
+
+Until these checks pass, Phase 3 malware scanning must be considered incomplete.
 # LIFELINK CONNECT — CLAMAV MALWARE SCANNER DEPLOYMENT AND API CONFIGURATION
 
 ## Executive Summary

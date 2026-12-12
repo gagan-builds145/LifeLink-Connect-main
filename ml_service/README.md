@@ -23,7 +23,7 @@ can be issued.
 
 All six models are trained and their artifacts verified on **Python 3.12.3**
 with **TensorFlow 2.17.1 (CPU)**, Keras 3.5.0, XGBoost 2.1.4 and
-scikit-learn 1.6.1; the **66-test suite** passes. `requirements.txt` pins
+scikit-learn 1.6.1; the **77-test suite** passes. `requirements.txt` pins
 scikit-learn to the version the joblib artifacts were fitted with and selects
 the NumPy/SciPy wheels appropriate to each interpreter. The Dockerfile targets
 **Python 3.12** (`tensorflow-cpu==2.17.1` has no cp313 wheel) and installs both
@@ -140,12 +140,30 @@ Measured on deterministic synthetic data (Python 3.12.3, CPU, no GPU):
 
 | Model | Version | Holdout result |
 | --- | --- | --- |
-| ANN donor | `ann-donor-20261129-044041` | ROC-AUC 0.7030, precision 0.8922, recall 0.6107, F1 0.7251, Brier 0.2239 |
-| LSTM demand | `lstm-demand-20261129-044045` | MAE 0.3704, RMSE 0.5374, MAPE 7.76%, 7-day-mean baseline MAE 0.7355 (49.64% better) |
-| Autoencoder inventory | `autoencoder-inventory-20261129-044224` | precision 0.5556, recall 1.0, F1 0.7143, false-positive rate 0.0851 |
+| ANN donor | `ann-donor-20261212-144816` | ROC-AUC 0.7030, precision 0.8922, recall 0.6107, F1 0.7251, Brier 0.2239 |
+| LSTM demand | `lstm-demand-20261212-135110` | MAE 0.3696, RMSE 0.5351, MAPE 7.03%, 7-day-mean baseline MAE 0.7355 (49.75% better) |
+| Autoencoder inventory | `autoencoder-inventory-20261212-135243` | precision 0.8333, recall 1.0, F1 0.9091, false-positive rate 0.0213 |
+
+The ANN run is reproducible and is judged on ranking quality:
+
+- A fixed random seed (42) is set before the model is built, so the same code
+  and data give the same result.
+- Early stopping and checkpointing both watch **validation ROC-AUC** (higher is
+  better, patience 12), not the validation loss.
+- The metadata records a stratified **4-fold cross-validated ROC-AUC** on the
+  train+validation rows: `cross_validation` holds the fold scores, mean and
+  standard deviation, and `metrics` repeats the mean as `cv_roc_auc_mean` and
+  the spread as `cv_roc_auc_std`. The folds never touch the 20% holdout.
+
+The holdout alone is noisy on this data. One fixed-seed run scored ROC-AUC
+0.7099 on the holdout but 0.5922 (std 0.048) in cross-validation, so one holdout
+number is not evidence that a model got better. The active ANN is the restored
+`ann-donor-20261212-144816` (holdout ROC-AUC 0.7030, same weights as
+`ann-donor-20261129-044041`). A newer candidate that failed the comparison is
+kept in `artifacts/deep/rejected/` with its comparison record.
 
 On this synthetic set XGBoost is slightly more accurate than the LSTM (MAE
-0.2998 vs 0.3704). Neither is deployed as "the more accurate model"; the LSTM is
+0.2998 vs 0.3696). Neither is deployed as "the more accurate model"; the LSTM is
 available for sequence forecasting and the comparison is reported as measured.
 
 The LSTM first trained with MAE 53.3 because the script inverse-transformed an
@@ -199,7 +217,8 @@ OpenAPI docs are served at `/docs` while the service is running.
 - `artifacts/inventory_anomaly.joblib` and metadata.
 - `artifacts/training-summary.json` — actual run summary.
 - `artifacts/deep/` — TensorFlow artifacts, history, scaler, metadata, manifest
-  and checksums for ANN, LSTM and Autoencoder (trained 2026-11-29).
+  and checksums for ANN, LSTM and Autoencoder (retrained and verified
+  2026-12-12).
 - `artifacts/inference-benchmark.json` — measured latency, memory, artifact size
   and failure rate for all six models on this machine.
 - `data/*.csv` — deterministic, explicitly synthetic sample datasets.
@@ -214,7 +233,7 @@ $env:PYTHONPATH="ml_service;drone_bridge"
 python -m pytest ml_service/tests drone_bridge/tests -q
 ```
 
-The **66-test suite** covers artifact loading, real holdout metrics shape,
+The **77-test suite** (65 tests here, 12 in the root tests) covers artifact loading, real holdout metrics shape,
 prediction horizons, insufficient-history refusal, consent rejection, batch
 donor scoring with explainability, anomaly detection, authenticated
 health/readiness, service-token enforcement, deep endpoints failing closed,

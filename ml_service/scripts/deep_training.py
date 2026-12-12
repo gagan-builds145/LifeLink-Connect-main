@@ -123,6 +123,94 @@ def _chronological_split(
     return slice(0, train_end), slice(train_end, validation_end), slice(validation_end, count)
 
 
+ANN_SEED = 42
+ANN_CV_FOLDS = 4
+
+
+def _build_ann_model(keras, features: int):
+    return keras.Sequential(
+        [
+            keras.layers.Input(shape=(features,)),
+            keras.layers.Dense(
+                32, activation="relu", kernel_regularizer=keras.regularizers.l2(1e-3)
+            ),
+            keras.layers.Dropout(0.2),
+            keras.layers.Dense(
+                16, activation="relu", kernel_regularizer=keras.regularizers.l2(1e-3)
+            ),
+            keras.layers.Dropout(0.2),
+            keras.layers.Dense(1, activation="sigmoid"),
+        ]
+    )
+
+
+def _compile_ann(keras, model) -> None:
+    model.compile(
+        optimizer=keras.optimizers.Adam(learning_rate=1e-3),
+        loss="binary_crossentropy",
+        metrics=[keras.metrics.AUC(name="auc")],
+    )
+
+
+def _cross_validated_auc(
+    keras,
+    X: np.ndarray,
+    y: np.ndarray,
+    class_weight: dict[int, float],
+    folds: int = ANN_CV_FOLDS,
+    seed: int = ANN_SEED,
+) -> dict[str, Any]:
+    """Estimate donor-ranking quality on the training rows only.
+
+    A single holdout score on 180 rows jumps around by more than 0.1 ROC-AUC
+    between runs. These folds never touch the holdout, so the reported spread
+    shows whether a holdout result is real or just a lucky split.
+    """
+    from sklearn.model_selection import StratifiedKFold
+
+    splitter = StratifiedKFold(n_splits=folds, shuffle=True, random_state=seed)
+    scores: list[float] = []
+    for fold, (train_index, validation_index) in enumerate(
+        splitter.split(X, y), start=1
+    ):
+        y_fold_train = y[train_index]
+        y_fold_validation = y[validation_index]
+        if len(set(y_fold_train)) < 2 or len(set(y_fold_validation)) < 2:
+            continue
+        keras.utils.set_random_seed(seed + fold)
+        model = _build_ann_model(keras, X.shape[1])
+        _compile_ann(keras, model)
+        model.fit(
+            X[train_index],
+            y_fold_train,
+            validation_data=(X[validation_index], y_fold_validation),
+            epochs=120,
+            batch_size=32,
+            class_weight=class_weight,
+            verbose=0,
+            callbacks=[
+                keras.callbacks.EarlyStopping(
+                    monitor="val_auc", mode="max", patience=12, restore_best_weights=True
+                )
+            ],
+        )
+        probability = model.predict(X[validation_index], verbose=0).ravel()
+        scores.append(float(roc_auc_score(y_fold_validation, probability)))
+    if not scores:
+        raise RuntimeError("Cross-validation produced no usable folds for the ANN.")
+    return {
+        "method": (
+            f"Stratified {folds}-fold cross-validation on the training and validation "
+            "rows only; the 20% holdout is never used for validation or selection."
+        ),
+        "folds": len(scores),
+        "fold_roc_auc": [round(value, 4) for value in scores],
+        "mean_roc_auc": float(np.mean(scores)),
+        "std_roc_auc": float(np.std(scores)),
+        "random_seed": seed,
+    }
+
+
 def train_ann(artifacts_dir: Path) -> dict[str, Any]:
     tf = require_tensorflow()
     from tensorflow import keras  # type: ignore
@@ -153,17 +241,11 @@ def train_ann(artifacts_dir: Path) -> dict[str, Any]:
     deep = _deep_dir(artifacts_dir)
     version = f"ann-donor-{_stamp()}"
     checkpoint = deep / f"{version}.keras"
-    model = keras.Sequential(
-        [
-            keras.layers.Input(shape=(X.shape[1],)),
-            keras.layers.Dense(32, activation="relu", kernel_regularizer=keras.regularizers.l2(1e-3)),
-            keras.layers.Dropout(0.2),
-            keras.layers.Dense(16, activation="relu", kernel_regularizer=keras.regularizers.l2(1e-3)),
-            keras.layers.Dropout(0.2),
-            keras.layers.Dense(1, activation="sigmoid"),
-        ]
-    )
-    model.compile(optimizer=keras.optimizers.Adam(learning_rate=1e-3), loss="binary_crossentropy", metrics=["accuracy"])
+    # A fixed seed makes the run reproducible instead of scoring whatever the
+    # random initialisation happens to produce.
+    keras.utils.set_random_seed(ANN_SEED)
+    model = _build_ann_model(keras, X.shape[1])
+    _compile_ann(keras, model)
     classes = np.unique(y_train)
     weights = compute_class_weight("balanced", classes=classes, y=y_train)
     class_weight = {int(label): float(weight) for label, weight in zip(classes, weights, strict=True)}
@@ -176,9 +258,20 @@ def train_ann(artifacts_dir: Path) -> dict[str, Any]:
         class_weight=class_weight,
         verbose=0,
         callbacks=[
-            keras.callbacks.EarlyStopping(monitor="val_loss", patience=12, restore_best_weights=True),
-            keras.callbacks.ModelCheckpoint(str(checkpoint), monitor="val_loss", save_best_only=True),
+            # Ranking quality (ROC-AUC) is the metric this model is judged by, so
+            # stop and checkpoint on it rather than on the loss.
+            keras.callbacks.EarlyStopping(
+                monitor="val_auc", mode="max", patience=12, restore_best_weights=True
+            ),
+            keras.callbacks.ModelCheckpoint(
+                str(checkpoint), monitor="val_auc", mode="max", save_best_only=True
+            ),
         ],
+    )
+    val_auc_history = [float(value) for value in history.history.get("val_auc", [])]
+    best_epoch = int(np.argmax(val_auc_history) + 1) if val_auc_history else None
+    cross_validation = _cross_validated_auc(
+        keras, np.vstack([X_train, X_val]), np.concatenate([y_train, y_val]), class_weight
     )
     probability = model.predict(X_test_s, verbose=0).ravel()
     predicted = (probability >= 0.5).astype(int)
@@ -195,6 +288,8 @@ def train_ann(artifacts_dir: Path) -> dict[str, Any]:
         "train_size": int(len(X_train)),
         "validation_size": int(len(X_val)),
         "test_size": int(len(X_test)),
+        "cv_roc_auc_mean": cross_validation["mean_roc_auc"],
+        "cv_roc_auc_std": cross_validation["std_roc_auc"],
     }
     joblib.dump(scaler, deep / f"{version}.scaler.joblib")
     training_history = _history_payload(history, version, deep)
@@ -219,9 +314,20 @@ def train_ann(artifacts_dir: Path) -> dict[str, Any]:
         },
         "feature_names": ["distance_km", "days_since_donation", "previous_donations", "prior_response_rate"],
         "metrics": metrics,
+        "random_seed": ANN_SEED,
+        "early_stopping": {
+            "monitor": "val_auc",
+            "mode": "max",
+            "patience": 12,
+            "best_epoch": best_epoch,
+            "best_validation_roc_auc": round(float(max(val_auc_history)), 4)
+            if val_auc_history
+            else None,
+        },
+        "cross_validation": cross_validation,
         "epochs_completed": len(training_history.get("loss", [])),
         "training_history": training_history,
-        "validation_method": "Stratified 64/16/20 train/validation/test split with seed 42; the 20% test rows use the same split seed and fraction as the Random Forest comparison.",
+        "validation_method": "Stratified 64/16/20 train/validation/test split with seed 42; early stopping and checkpointing monitor validation ROC-AUC; the holdout is scored once. Cross-validated ROC-AUC comes from the same architecture on stratified folds of the train+validation rows.",
         "constraints": "Consent required. Not used for medical eligibility or clinical compatibility.",
     }
     _write_json(deep / f"{version}.metadata.json", metadata)

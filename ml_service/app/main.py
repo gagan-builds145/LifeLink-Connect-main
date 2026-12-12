@@ -471,6 +471,24 @@ def _deep_base(metadata: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+CLINICAL_SAFETY_STATEMENT = (
+    "Model outputs are advisory only and cannot determine clinical eligibility, "
+    "compatibility, allocation or transfusion release. Eligibility, compatibility, "
+    "allocation and release remain deterministic and human-reviewed."
+)
+
+
+def _with_advisory(result: dict[str, Any]) -> dict[str, Any]:
+    return {
+        **result,
+        "advisory_only": True,
+        "clinical_rule": CLINICAL_SAFETY_STATEMENT,
+        "clinical_safety_statement": CLINICAL_SAFETY_STATEMENT,
+        "clinical_safety": CLINICAL_SAFETY_STATEMENT,
+        "safety_statement": CLINICAL_SAFETY_STATEMENT,
+    }
+
+
 AI_MODEL_NAMES = {
     "xgboost_demand": "demand",
     "lstm_demand": "lstm",
@@ -687,11 +705,17 @@ async def train_demand(request: DemandTrainRequest) -> dict:
 
 
 @app.post("/v1/predict/demand", dependencies=[Depends(require_token)])
-@app.post("/v1/demand/forecast", dependencies=[Depends(require_token)])
 @app.post("/ai/demand/predict", dependencies=[Depends(require_token)])
 async def predict_demand(request: DemandPredictRequest) -> dict:
     series = normalize_points(_points(request.points), request.blood_group, request.component)
     return await _run_model(demand_model.predict, series, request.horizon_days)
+
+
+@app.post("/v1/demand/forecast", dependencies=[Depends(require_token)])
+async def predict_demand_forecast(request: DemandPredictRequest) -> dict:
+    series = normalize_points(_points(request.points), request.blood_group, request.component)
+    result = await _run_model(demand_model.predict, series, request.horizon_days)
+    return _with_advisory(result)
 
 
 @app.post("/v1/predict/demand/batch", dependencies=[Depends(require_token)])
@@ -755,7 +779,6 @@ async def train_donor(request: DonorTrainRequest) -> dict:
 
 
 @app.post("/v1/predict/donor", dependencies=[Depends(require_token)])
-@app.post("/v1/donor/predict", dependencies=[Depends(require_token)])
 @app.post("/ai/donor-response/predict", dependencies=[Depends(require_token)])
 async def predict_donor(request: DonorPredictRequest) -> dict:
     sample = DonorSample(
@@ -768,6 +791,21 @@ async def predict_donor(request: DonorPredictRequest) -> dict:
         is_synthetic=False,
     )
     return await _run_model(donor_model.predict, sample)
+
+
+@app.post("/v1/donor/predict", dependencies=[Depends(require_token)])
+async def predict_donor_legacy(request: DonorPredictRequest) -> dict:
+    sample = DonorSample(
+        distance_km=request.distance_km,
+        days_since_donation=request.days_since_donation,
+        previous_donations=request.previous_donations,
+        prior_response_rate=request.prior_response_rate,
+        consented=request.consented,
+        responded=False,
+        is_synthetic=False,
+    )
+    result = await _run_model(donor_model.predict, sample)
+    return _with_advisory(result)
 
 
 @app.post("/v1/predict/donor/batch", dependencies=[Depends(require_token)])
@@ -825,13 +863,21 @@ async def predict_donor_batch(request: DonorBatchPredictRequest) -> dict:
 
 
 @app.post("/v1/detect/anomalies", dependencies=[Depends(require_token)])
-@app.post("/v1/inventory/anomaly", dependencies=[Depends(require_token)])
 @app.post("/ai/inventory/anomaly-detect", dependencies=[Depends(require_token)])
 async def detect_anomalies(request: AnomalyDetectRequest) -> dict:
     observations = [
         Observation(date=item.date, units=item.units) for item in request.observations
     ]
     return await _run_model(anomaly_model.detect, observations)
+
+
+@app.post("/v1/inventory/anomaly", dependencies=[Depends(require_token)])
+async def detect_anomalies_legacy(request: AnomalyDetectRequest) -> dict:
+    observations = [
+        Observation(date=item.date, units=item.units) for item in request.observations
+    ]
+    result = await _run_model(anomaly_model.detect, observations)
+    return _with_advisory(result)
 
 
 @app.post("/v1/train/anomalies", dependencies=[Depends(require_token)])

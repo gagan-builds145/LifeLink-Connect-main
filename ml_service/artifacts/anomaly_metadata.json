@@ -1,7 +1,7 @@
 {
   "model": "isolation_forest_inventory",
-  "version": "isolation-forest-2026-12-03-240",
-  "trained_at": "2026-12-03T10:06:22.799533+00:00",
+  "version": "isolation-forest-2026-12-12-240",
+  "trained_at": "2026-12-12T13:49:09.795252+00:00",
   "synthetic": true,
   "sample_size": 240,
   "feature_names": [

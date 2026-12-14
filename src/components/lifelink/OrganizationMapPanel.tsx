@@ -88,7 +88,9 @@ function OrganizationMapData({
   const data = useQuery(api.profiles.mapLocations);
   const [filter, setFilter] = useState<MapFilter>("all");
 
-  const locations = data?.locations ?? [];
+  // Memoised so a query result without locations does not hand the memo below a
+  // fresh [] on every render.
+  const locations = useMemo(() => data?.locations ?? [], [data]);
   const counts = organizationFilterCounts(locations);
 
   const filtered = useMemo(

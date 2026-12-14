@@ -3,6 +3,7 @@ import { mutation, query } from "./_generated/server";
 import {
   audit,
   getDonorProfile,
+  hasAnyRole,
   notifyUser,
   requireOrganization,
   requireRole,
@@ -25,8 +26,7 @@ export const lookupDonorByLifeLinkId = query({
     const donor = await getDonorProfile(ctx, entry.userId);
     if (!donor) throw safeError("That LifeLink ID is not linked to a donor profile.");
     const canSeeContact =
-      donor.shareContact &&
-      ["red_cross", "blood_bank"].includes(roleOf(user));
+      donor.shareContact && hasAnyRole(user, ["red_cross", "blood_bank"]);
     return {
       _id: donor._id,
       donorId: donor.donorId,
@@ -84,7 +84,7 @@ export const directory = query({
       .sort((a, b) => Number(b.available) - Number(a.available))
       .map((d) => {
         const canSeeContact =
-          d.shareContact && ["red_cross", "blood_bank"].includes(roleOf(user));
+          d.shareContact && hasAnyRole(user, ["red_cross", "blood_bank"]);
         return {
           _id: d._id,
           donorId: d.donorId,

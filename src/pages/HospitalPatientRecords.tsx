@@ -291,7 +291,7 @@ export default function HospitalPatientRecords() {
     } catch (err) {
       toast.error("View failed", { description: err instanceof Error ? err.message : "Could not open document." });
     }
-  }, [getUrl, recordsResult]);
+  }, [getUrl, recordAccess, recordsResult]);
 
   const handleDownload = useCallback(async (documentId: Id<"documentMetadata">) => {
     try {

@@ -1,5 +1,6 @@
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
+import { AppointmentSection } from "./AppointmentSection";
 import { DonorMedicalRecordsSection } from "./DonorMedicalRecordsSection";
 import type { FunctionReturnType } from "convex/server";
 import { ActivateDonorPanel } from "@/components/lifelink/community/Activations";
@@ -79,13 +80,14 @@ import type { SectionKey } from "../CommunityDashboard";
 
 type DonorProfile = NonNullable<FunctionReturnType<typeof api.profiles.me>>["donor"];
 
-type DonateTab = "home" | "invitations" | "matches" | "camps" | "history" | "profile" | "medical-records";
+type DonateTab = "home" | "invitations" | "matches" | "camps" | "appointments" | "history" | "profile" | "medical-records";
 
 const TABS: { key: DonateTab; label: string }[] = [
   { key: "home", label: "Donor home" },
   { key: "invitations", label: "Invitations" },
   { key: "matches", label: "Matching requests" },
   { key: "camps", label: "Camps" },
+  { key: "appointments", label: "Doctor appointment" },
   { key: "history", label: "History" },
   { key: "profile", label: "Donor profile" },
   { key: "medical-records", label: "Medical records" },
@@ -990,6 +992,8 @@ export function DonateSection({
           )}
         </div>
       )}
+
+      {tab === "appointments" && <AppointmentSection />}
 
       {tab === "history" && (
         <div className="space-y-4">

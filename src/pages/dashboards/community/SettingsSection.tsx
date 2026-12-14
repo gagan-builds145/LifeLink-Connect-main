@@ -5,8 +5,8 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import {
   LogoutDialog,
-  useLogoutConfirmation,
 } from "@/components/lifelink/LogoutConfirmation";
+import { useLogoutConfirmation } from "@/hooks/use-logout-confirmation";
 import { formatDateTime } from "@/lib/blood";
 import { friendlyError } from "@/lib/utils";
 import { useMutation, useQuery } from "convex/react";

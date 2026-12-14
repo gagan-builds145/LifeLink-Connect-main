@@ -1,9 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-  LogoutDialog,
-  useLogoutConfirmation,
-} from "@/components/lifelink/LogoutConfirmation";
+import { LogoutDialog } from "@/components/lifelink/LogoutConfirmation";
+import { useLogoutConfirmation } from "@/hooks/use-logout-confirmation";
 import { LayoutDashboard, LogOut } from "lucide-react";
 
 export default function Dashboard() {

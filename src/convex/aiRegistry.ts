@@ -95,6 +95,22 @@ export const overview = query({
             datasetVersion: item.datasetVersion,
             artifactFormat: item.artifactFormat,
           })),
+        /** Every registered version with its own lifecycle state, so the admin
+         * view can separate registered from validated, promoted and deployed. */
+        registry: artifacts
+          .sort((a, b) => b.createdAt - a.createdAt)
+          .map((item) => ({
+            id: item._id,
+            kind: item.modelKind,
+            version: item.version,
+            status: item.status,
+            purpose: item.purpose ?? null,
+            validationStatus: item.validationStatus ?? "unverified",
+            deploymentStatus: item.deploymentStatus ?? "not_deployed",
+            artifactFormat: item.artifactFormat,
+            trainedAt: item.trainedAt,
+            metricsJson: item.metricsJson,
+          })),
       },
       training: {
         total: runs.length,
@@ -323,6 +339,8 @@ export const registerModelArtifact = mutation({
       metricsJson: requireText(args.metricsJson, "Metrics JSON", 20000),
       trainingConfigJson: requireText(args.trainingConfigJson, "Training config", 20000),
       status: "candidate",
+      validationStatus: "verified",
+      deploymentStatus: "not_deployed",
       createdAt: Date.now(),
     });
     await audit(ctx, {
@@ -365,6 +383,27 @@ export const promoteModel = mutation({
     if (!target) throw new Error("Model artifact not found.");
     if (target.status === "rejected") throw new Error("Rejected artifacts cannot be promoted.");
     if (target.status === "active") return { ok: true };
+    if (!CHECKSUM.test(target.checksumSha256)) {
+      throw new Error("Artifacts without a SHA-256 checksum cannot be promoted.");
+    }
+    if (target.validationStatus !== "verified") {
+      throw new Error("Only validated artifacts can be promoted.");
+    }
+    let storedMetrics: Record<string, unknown>;
+    try {
+      const parsed: unknown = JSON.parse(target.metricsJson);
+      storedMetrics =
+        parsed && typeof parsed === "object" ? (parsed as Record<string, unknown>) : {};
+    } catch {
+      throw new Error("Stored evaluation metrics are not valid JSON.");
+    }
+    if (
+      !Object.values(storedMetrics).some(
+        (value) => typeof value === "number" && Number.isFinite(value),
+      )
+    ) {
+      throw new Error("Artifacts without stored evaluation metrics cannot be promoted.");
+    }
     const current = await ctx.db
       .query("aiModelArtifacts")
       .withIndex("by_kind", (q) => q.eq("modelKind", target.modelKind).eq("status", "active"))

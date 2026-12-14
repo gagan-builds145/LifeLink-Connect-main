@@ -18,7 +18,13 @@ export function RoleSwitcher({ className }: { className?: string }) {
   const navigate = useNavigate();
   const [busy, setBusy] = useState<string | null>(null);
 
-  if (!status || status.roles.length < 2) return null;
+  if (!status) return null;
+  // A doctor workspace replaces the Guardian switch. Guardian remains usable
+  // through its own dashboard, but doctors do not see it here.
+  const roles = status.roles.filter(
+    (role) => !(role === "guardian" && status.roles.includes("doctor")),
+  );
+  if (roles.length < 2) return null;
 
   const choose = async (role: AppRole) => {
     setBusy(role);
@@ -39,7 +45,7 @@ export function RoleSwitcher({ className }: { className?: string }) {
         <ArrowLeftRight className="size-3.5 text-primary" /> Workspaces on this account
       </p>
       <div className="mt-2 flex flex-wrap gap-1.5">
-        {status.roles.map((role) => {
+        {roles.map((role) => {
           const appRole = role as AppRole;
           const active = appRole === status.active;
           return (

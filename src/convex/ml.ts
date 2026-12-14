@@ -9,6 +9,7 @@ import {
 import { internal } from "./_generated/api";
 import {
   audit,
+  hasAnyRole,
   optionalUser,
   requireUser,
   STAFF_ROLES,
@@ -81,7 +82,7 @@ export const authorizeMlAction = internalMutation({
     const user = await requireUser(ctx);
     const role = roleOf(user);
 
-    if (args.mode === "train" && role !== "admin") {
+    if (args.mode === "train" && !hasAnyRole(user, ["admin"])) {
       await recordSecurityEvent(ctx, {
         kind: "unauthorized_access",
         severity: "high",
@@ -96,7 +97,7 @@ export const authorizeMlAction = internalMutation({
       return { allowed: false as const, error: "Only administrators can retrain the production demand model." };
     }
 
-    if (args.mode === "predict" && !STAFF_ROLES.includes(role)) {
+    if (args.mode === "predict" && !hasAnyRole(user, STAFF_ROLES)) {
       await recordSecurityEvent(ctx, {
         kind: "unauthorized_access",
         severity: "medium",
@@ -111,13 +112,13 @@ export const authorizeMlAction = internalMutation({
 
     let organizationName = "Network-wide";
     if (args.organizationId) {
-      if (role !== "admin" && user.organizationId !== args.organizationId) {
+      if (!hasAnyRole(user, ["admin"]) && user.organizationId !== args.organizationId) {
         throw new Error("You can only run models for your own facility.");
       }
       const org = await ctx.db.get(args.organizationId);
       if (!org) throw new Error("Organization not found.");
       organizationName = org.name;
-    } else if (role !== "admin" && role !== "red_cross") {
+    } else if (!hasAnyRole(user, ["admin", "red_cross"])) {
       await recordSecurityEvent(ctx, {
         kind: "unauthorized_access",
         severity: "high",
@@ -296,17 +297,16 @@ export const latestDemandForecast = query({
   handler: async (ctx, args) => {
     const user = await optionalUser(ctx);
     if (!user) return null;
-    const role = roleOf(user);
-    if (!["admin", "hospital", "red_cross"].includes(role)) return null;
+    if (!hasAnyRole(user, ["admin", "hospital", "red_cross"])) return null;
     const component = args.component ?? "red_cells";
     let organizationName = "Network-wide";
     if (args.organizationId) {
-      if (role !== "admin" && user.organizationId !== args.organizationId) {
+      if (!hasAnyRole(user, ["admin"]) && user.organizationId !== args.organizationId) {
         throw new Error("You can only inspect forecasts for your own facility.");
       }
       const org = await ctx.db.get(args.organizationId);
       organizationName = org?.name ?? "Unknown facility";
-    } else if (role !== "admin" && role !== "red_cross") {
+    } else if (!hasAnyRole(user, ["admin", "red_cross"])) {
       throw new Error("Network-wide forecasts are restricted to admins and Red Cross.");
     }
 
@@ -1189,7 +1189,7 @@ export const mlInferenceSummary = query({
   args: { days: v.optional(v.number()) },
   handler: async (ctx, args) => {
     const user = await optionalUser(ctx);
-    if (!user || roleOf(user) !== "admin") return null;
+    if (!user || !hasAnyRole(user, ["admin"])) return null;
     const days = Math.max(1, Math.min(30, Math.floor(args.days ?? 7)));
     const since = utcDayStart(Date.now()) - (days - 1) * DAY_MS;
     const rows = await ctx.db

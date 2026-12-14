@@ -13,7 +13,7 @@ import {
 } from "@/lib/auth-progress";
 import { cn } from "@/lib/utils";
 import { useMutation } from "convex/react";
-import { ArrowLeft, ArrowRight, Loader2, Mail, ShieldCheck } from "lucide-react";
+import { ArrowLeft, ArrowRight, Loader2, Mail, Send, ShieldCheck } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { toast } from "sonner";
@@ -209,8 +209,40 @@ export function EmailOtpForm({
           </div>
           <Button type="submit" className="h-11 w-full gap-2" disabled={busy}>
             {busy ? <Loader2 className="size-4 animate-spin" /> : <ArrowRight className="size-4" />}
-            {busy ? "Checking your account…" : "Send sign-in code"}
+            {busy ? "Sending your code…" : "Send sign-in code"}
           </Button>
+          {busy && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="flex items-center gap-3 overflow-hidden rounded-xl border border-primary/20 bg-primary/[0.04] px-3.5 py-3"
+            >
+              <div className="relative grid size-9 shrink-0 place-items-center rounded-full bg-primary/10">
+                <span className="absolute inset-0 rounded-full border border-primary/40 animate-mail-ring" />
+                <Mail className="size-4 text-primary animate-mail-bob" />
+                <Send className="absolute -right-1 -top-1 size-3 text-primary animate-mail-plane" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-[12px] font-semibold text-foreground">
+                  Sending your sign-in code
+                </p>
+                <p className="text-[11px] leading-5 text-muted-foreground">
+                  This can take a few seconds. Keep this page open.
+                </p>
+              </div>
+              <div className="ml-auto flex items-center gap-1">
+                <span className="size-1.5 rounded-full bg-primary animate-mail-dot" />
+                <span
+                  className="size-1.5 rounded-full bg-primary animate-mail-dot"
+                  style={{ animationDelay: "0.15s" }}
+                />
+                <span
+                  className="size-1.5 rounded-full bg-primary animate-mail-dot"
+                  style={{ animationDelay: "0.3s" }}
+                />
+              </div>
+            </div>
+          )}
           {mode === "signin" ? (
             <p className="text-center text-[12px] text-muted-foreground">
               New to LifeLink?{" "}

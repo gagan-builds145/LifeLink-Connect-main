@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "build:prod": "tsc -b && VITE_CONVEX_URL=https://mellow-squid-152.convex.cloud vite build",
     "lint": "eslint .",
     "test": "bun test",
     "check:blood": "bun scripts/check-blood.ts",

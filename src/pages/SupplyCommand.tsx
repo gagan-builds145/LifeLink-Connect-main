@@ -32,7 +32,7 @@ import {
   type BloodGroup,
   type Component,
 } from "@/lib/blood";
-import { ROLE_LABELS, type AppRole } from "@/lib/roles";
+import { ROLE_LABELS, hasAnyRole, type AppRole } from "@/lib/roles";
 import { cn, friendlyError } from "@/lib/utils";
 import { useAction, useMutation, useQuery } from "convex/react";
 import {
@@ -181,7 +181,10 @@ export default function SupplyCommand() {
   const runMockSync = useMutation(api.integrations.runMockSync);
   const runLiveSync = useAction(api.integrations.runLiveSync);
 
-  const canSuperviseTransfers = user?.role === "admin";
+  // The /supply route admits granted staff roles, so every in-page gate below
+  // reads the same grants instead of only the active workspace.
+  const canSuperviseTransfers = hasAnyRole(user, ["admin"]);
+  const isHospitalAccount = hasAnyRole(user, ["hospital"]);
   const receiptVerificationComplete = RECEIPT_VERIFICATION.every(
     (check) => receiptChecks[check.key],
   );
@@ -214,9 +217,7 @@ export default function SupplyCommand() {
   // that rejects it.
   const canAllocateForSelected =
     selected != null &&
-    (user?.role === "admin" ||
-      user?.role === "red_cross" ||
-      user?.role === "blood_bank" ||
+    (hasAnyRole(user, ["admin", "red_cross", "blood_bank"]) ||
       (org != null && selected.hospitalOrgId === org._id));
 
   const search = useQuery(
@@ -228,9 +229,9 @@ export default function SupplyCommand() {
 
   const forecast = useQuery(
     api.ml.latestDemandForecast,
-    user?.role === "hospital" && org
+    isHospitalAccount && org
       ? { organizationId: org._id, component }
-      : user?.role === "hospital"
+      : isHospitalAccount
         ? "skip"
         : { component },
   );
@@ -350,7 +351,7 @@ export default function SupplyCommand() {
     setBusy("anomaly-scan");
     try {
       const result = await scanAnomalies(
-        user?.role === "hospital" && org ? { organizationId: org._id } : {},
+        isHospitalAccount && org ? { organizationId: org._id } : {},
       );
       toast.success(
         `${result.groupsScanned} series scanned · ${result.created} new alert(s)`,
@@ -915,7 +916,7 @@ export default function SupplyCommand() {
                     try {
                       const result = await refreshForecasts({
                         component,
-                        ...(user?.role === "hospital" && org ? { organizationId: org._id } : {}),
+                        ...(isHospitalAccount && org ? { organizationId: org._id } : {}),
                       });
                       toast.success(
                         `${result.groupsWithForecast}/8 blood groups forecast`,

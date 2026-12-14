@@ -804,10 +804,13 @@ export const confirmDelivery = mutation({
     }
     const role = roleOf(user);
     const isReceiver = user.organizationId === mission.dropoffOrgId;
-    if (!isReceiver && role !== "admin" && role !== "drone_ops") {
+    // The /drones route admits accounts by granted role, so the operate
+    // controls must read the same grants rather than the active workspace.
+    const isAdmin = hasAnyRole(user, ["admin"]);
+    if (!isReceiver && !hasAnyRole(user, ["drone_ops"]) && !isAdmin) {
       throw new Error("Only the receiving facility can confirm delivery.");
     }
-    if (role !== "admin" && args.code.trim() !== mission.deliveryCode) {
+    if (!isAdmin && args.code.trim() !== mission.deliveryCode) {
       throw new Error("The handoff code does not match. Verify the delivery evidence.");
     }
     const now = Date.now();
@@ -890,7 +893,7 @@ export const confirmDelivery = mutation({
     await ctx.db.patch(updated._id, {
       deliveryEvidence: {
         code: args.code.trim(),
-        method: role === "admin" ? "supervisor_override" : "handoff_code",
+        method: isAdmin ? "supervisor_override" : "handoff_code",
         confirmedByUserId: user._id,
         confirmedAt: now,
         note: args.note,

@@ -1,18 +1,18 @@
 # ML model operations
 
-## Current model status (2026-11-29)
+## Current model status (2026-12-12)
 
 | Model | Status | Evidence |
 | --- | --- | --- |
 | XGBoost demand | Trained on synthetic data | `artifacts/demand_model.json`, MAE 0.2998 / RMSE 0.4500 |
-| LSTM demand | Trained on synthetic data | `artifacts/deep/lstm-demand-20261129-044045.keras`, MAE 0.3704 vs 0.7355 baseline (RMSE 0.5374) |
+| LSTM demand | Trained on synthetic data | `artifacts/deep/lstm-demand-20261212-135110.keras`, MAE 0.3696 vs 0.7355 baseline (RMSE 0.5351) |
 | Random Forest donor response | Trained on synthetic data | `artifacts/donor_response.joblib`, F1 0.8203 / ROC-AUC 0.6066 |
-| ANN donor response | Trained on synthetic data | `artifacts/deep/ann-donor-20261129-044041.keras`, ROC-AUC 0.7030 / F1 0.7251 |
+| ANN donor response | Trained on synthetic data | `artifacts/deep/ann-donor-20261212-144816.keras`, ROC-AUC 0.7030 / F1 0.7251 |
 | Isolation Forest anomaly | Trained on synthetic data | `artifacts/inventory_anomaly.joblib`, recall 1.0 / F1 0.5 |
-| Autoencoder inventory | Trained on synthetic data | `artifacts/deep/autoencoder-inventory-20261129-044224.keras`, F1 0.7143 / FPR 0.0851 |
+| Autoencoder inventory | Trained on synthetic data | `artifacts/deep/autoencoder-inventory-20261212-135243.keras`, F1 0.9091 / FPR 0.0213 |
 
 All six artifacts were verified by `scripts/verify_deep_artifacts.py` (deep
-models) and the 66-test suite on Python 3.12.3 with TensorFlow 2.17.1 CPU and
+models) and the 77-test suite on Python 3.12.3 with TensorFlow 2.17.1 CPU and
 scikit-learn 1.6.1. `artifacts/deep/deep-artifacts-manifest.json` stores the
 SHA-256 checksums, runtime versions and a one-row inference per deep model.
 `artifacts/inference-benchmark.json` stores measured latency, memory, artifact

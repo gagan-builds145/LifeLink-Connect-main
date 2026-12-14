@@ -2,7 +2,7 @@ import { v } from "convex/values";
 import { internalMutation, query } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
-import { optionalUser, requireStaff, roleOf } from "./lib/helpers";
+import { hasAnyRole, optionalUser, requireStaff, roleOf } from "./lib/helpers";
 import { detectAnomalies, type DailyPoint } from "../lib/supply";
 import { BLOOD_GROUPS, type BloodGroup, type Component } from "../lib/blood";
 
@@ -61,9 +61,10 @@ export const anomalyReport = query({
   args: { organizationId: v.optional(v.id("organizations")) },
   handler: async (ctx, args) => {
     const user = await requireStaff(ctx);
-    const role = roleOf(user);
     const orgId = args.organizationId ?? user.organizationId;
-    if (role !== "admin" && role !== "red_cross" && orgId !== user.organizationId) {
+    // Oversight comes from a granted role, matching the routes that admit it.
+    const canOversee = hasAnyRole(user, ["admin", "red_cross"]);
+    if (!canOversee && orgId !== user.organizationId) {
       throw new Error("You can only inspect anomalies for your own facility.");
     }
     const findings = [];
@@ -81,7 +82,7 @@ export const anomalyReport = query({
     const persisted = (await ctx.db.query("anomalyEvents").collect())
       .filter(
         (event) =>
-          role === "admin" || orgId == null || event.organizationId == null || event.organizationId === orgId,
+          canOversee || orgId == null || event.organizationId == null || event.organizationId === orgId,
       )
       .sort((a, b) => b.at - a.at)
       .slice(0, 30)

@@ -18,6 +18,8 @@ export const APP_ROLES = [
   "red_cross",
   "blood_bank",
   "hospital",
+  "pharmacy",
+  "doctor",
   "guardian",
   "drone_ops",
   "user",

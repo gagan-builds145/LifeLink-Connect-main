@@ -14,7 +14,8 @@ import { LOGO_LANDING_STATE } from "@/lib/home-routing";
 import { dashboardPathForRole, hasDashboardRole } from "@/lib/roles";
 import { Home, LogOut } from "lucide-react";
 import { useNavigate } from "react-router";
-import { LogoutDialog, useLogoutConfirmation } from "./lifelink/LogoutConfirmation";
+import { LogoutDialog } from "./lifelink/LogoutConfirmation";
+import { useLogoutConfirmation } from "@/hooks/use-logout-confirmation";
 
 export function LogoDropdown() {
   const { isAuthenticated, user } = useAuth();

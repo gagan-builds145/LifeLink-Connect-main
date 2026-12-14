@@ -1,7 +1,7 @@
 import { v } from "convex/values";
 import { query } from "./_generated/server";
 import type { Doc } from "./_generated/dataModel";
-import { requireUser, roleOf } from "./lib/helpers";
+import { hasAnyRole, requireUser, roleOf } from "./lib/helpers";
 import {
   AI_MODEL_STATUS,
   MATCHING_DISCLAIMER,
@@ -27,12 +27,12 @@ export const forRequest = query({
     const request = await ctx.db.get(args.requestId);
     if (!request) throw new Error("Request not found.");
     const role = roleOf(user);
+    // Every granted role counts here, matching the page that admits the caller:
+    // an account whose active workspace is not the staff role still holds it.
     const canView =
       request.createdByUserId === user._id ||
-      role === "admin" ||
-      role === "red_cross" ||
-      role === "blood_bank" ||
-      (role === "hospital" &&
+      hasAnyRole(user, ["admin", "red_cross", "blood_bank"]) ||
+      (hasAnyRole(user, ["hospital"]) &&
         user.organizationId != null &&
         (request.hospitalOrgId === user.organizationId ||
           request.assignedOrgId === user.organizationId));
@@ -115,7 +115,7 @@ export const forRequest = query({
           verified: true,
         });
         const shareContact =
-          donor.shareContact && (role === "red_cross" || role === "blood_bank");
+          donor.shareContact && hasAnyRole(user, ["red_cross", "blood_bank"]);
         return {
           kind: "donor" as const,
           id: String(donor._id),

@@ -1,6 +1,6 @@
 import { Email } from "@convex-dev/auth/providers/Email";
-import axios from "axios";
 import { RandomReader, generateRandomString } from "@oslojs/crypto/random";
+import { buildSignInEmail, DEFAULT_ASSET_BASE_URL } from "./signInEmailTemplate";
 
 /**
  * Email OTP provider wrapper.
@@ -24,15 +24,7 @@ const provider = Email({
   generateVerificationToken,
   async sendVerificationRequest({ identifier: email, token }) {
     await guardOtpRequest(email);
-    try {
-      await axios.post(
-        freebuffEmailOtpUrl(),
-        { to: email, otp: token },
-        { headers: freebuffEmailOtpHeaders() },
-      );
-    } catch (error) {
-      throw freebuffEmailOtpError(error);
-    }
+    await sendOtpEmail(email, token);
   },
 });
 
@@ -111,38 +103,118 @@ async function guardOtpRequest(email: string): Promise<void> {
   }
 }
 
-// Sign-in codes are sent by the Freebuff integrations gateway, which knows
-// this project by its own key: VLY_INTEGRATION_KEY, a Convex environment
-// variable set when the project was created. The email's wording is fixed by
-// the gateway.
-function freebuffEmailOtpUrl(): string {
-  const base =
-    process.env.VLY_INTEGRATION_BASE_URL || "https://integrations.vly.ai";
-  return `${base.replace(/\/+$/, "")}/v1/email/otp`;
+type OtpMessage = {
+  to: string;
+  subject: string;
+  text: string;
+  html: string;
+};
+
+/** Splits "LifeLink <alerts@example.org>" into its parts. Brevo wants the
+ * address and the display name as separate fields. */
+function splitFromAddress(from: string): { email: string; name: string } {
+  const match = /^\s*(.*?)\s*<([^>]+)>\s*$/.exec(from);
+  if (!match) return { email: from.trim(), name: "LifeLink" };
+  const name = match[1].trim() || "LifeLink";
+  return { email: match[2].trim(), name };
 }
 
-function freebuffEmailOtpHeaders(): Record<string, string> {
-  const key = process.env.VLY_INTEGRATION_KEY;
-  if (!key) {
+async function sendWithResend(
+  apiKey: string,
+  from: string,
+  message: OtpMessage,
+): Promise<void> {
+  const response = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      from,
+      to: [message.to],
+      subject: message.subject,
+      text: message.text,
+      html: message.html,
+    }),
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!response.ok) {
+    // Never include the provider body: it can echo the recipient address.
+    throw new Error(`HTTP ${response.status}`);
+  }
+}
+
+async function sendWithBrevo(
+  apiKey: string,
+  from: string,
+  message: OtpMessage,
+): Promise<void> {
+  const sender = splitFromAddress(from);
+  const response = await fetch("https://api.brevo.com/v3/smtp/email", {
+    method: "POST",
+    headers: {
+      "api-key": apiKey,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      sender,
+      to: [{ email: message.to }],
+      subject: message.subject,
+      textContent: message.text,
+      htmlContent: message.html,
+    }),
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!response.ok) {
+    throw new Error(`HTTP ${response.status}`);
+  }
+}
+
+/**
+ * Sends the 6-digit sign-in code. Two senders may be configured: Brevo
+ * (BREVO_API_KEY + BREVO_FROM_EMAIL) and Resend (RESEND_API_KEY +
+ * RESEND_FROM_EMAIL). Brevo goes first when it is configured, because a broken
+ * Resend domain would otherwise delay every sign-in; Resend stays as the
+ * fallback. Either way sign-in fails closed with a generic message, and the
+ * code is never echoed to the browser or the logs.
+ */
+async function sendOtpEmail(email: string, token: string): Promise<void> {
+  // Absolute URL for the animated GIF: email clients cannot load relative
+  // paths and the Convex site host does not serve the web app's public files.
+  const assetBase = process.env.EMAIL_ASSET_BASE_URL || DEFAULT_ASSET_BASE_URL;
+  const body = buildSignInEmail(token, assetBase);
+  const message: OtpMessage = {
+    to: email,
+    subject: body.subject,
+    text: body.text,
+    html: body.html,
+  };
+
+  const senders: Array<() => Promise<void>> = [];
+  const brevoKey = process.env.BREVO_API_KEY;
+  const brevoFrom = process.env.BREVO_FROM_EMAIL;
+  if (brevoKey && brevoFrom) {
+    senders.push(() => sendWithBrevo(brevoKey, brevoFrom, message));
+  }
+  const resendKey = process.env.RESEND_API_KEY;
+  const resendFrom = process.env.RESEND_FROM_EMAIL;
+  if (resendKey && resendFrom) {
+    senders.push(() => sendWithResend(resendKey, resendFrom, message));
+  }
+  if (senders.length === 0) {
     throw new Error(
-      "VLY_INTEGRATION_KEY is not set on this Convex deployment, so email sign-in cannot send codes.",
+      "Email sign-in is not configured. Set RESEND_API_KEY and RESEND_FROM_EMAIL, or BREVO_API_KEY and BREVO_FROM_EMAIL, on this Convex deployment.",
     );
   }
-  return { Authorization: `Bearer ${key}` };
-}
 
-// Never stringify the whole request error: it carries the request headers.
-function freebuffEmailOtpError(error: unknown): Error {
-  const response = (
-    error as { response?: { status?: number; data?: { error?: unknown } } }
-  )?.response;
-  if (response) {
-    const detail =
-      typeof response.data?.error === "string" ? `: ${response.data.error}` : "";
-    return new Error(
-      `Could not send the sign-in code (HTTP ${response.status})${detail}`,
-    );
+  for (const send of senders) {
+    try {
+      await send();
+      return;
+    } catch {
+      // Try the next configured sender. Reasons stay out of the user message.
+    }
   }
-  const message = error instanceof Error ? error.message : String(error);
-  return new Error(`Could not send the sign-in code: ${message}`);
+  throw new Error("Could not send the sign-in code. Please try again shortly.");
 }

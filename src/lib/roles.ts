@@ -6,6 +6,8 @@ export type AppRole =
   | "red_cross"
   | "blood_bank"
   | "hospital"
+  | "pharmacy"
+  | "doctor"
   | "guardian"
   | "drone_ops"
   | "user"
@@ -22,6 +24,8 @@ export const ROLE_LABELS: Record<AppRole, string> = {
   red_cross: "Red Cross",
   blood_bank: "Blood Bank",
   hospital: "Hospital",
+  pharmacy: "Pharmacy",
+  doctor: "Doctor",
   guardian: "Guardian ambulance provider",
   drone_ops: "Drone operations",
   user: "Visitor",
@@ -68,11 +72,45 @@ export function dashboardPathForRole(role?: string | null): string {
       return "/admin/dashboard";
     case "hospital":
       return "/hospital/dashboard";
+    case "pharmacy":
+      return "/pharmacy/dashboard";
+    case "doctor":
+      return "/doctor/dashboard";
     case "drone_ops":
       return "/drones";
     default:
       return "/signup";
   }
+}
+
+/** The subset of an account document the role helpers read. */
+export type RoleBearer =
+  | {
+      role?: string | null;
+      roles?: readonly string[] | null;
+    }
+  | null
+  | undefined;
+
+/**
+ * Every role granted to a signed-in account. `role` is the active workspace;
+ * `roles` holds the additional grants the backend checks. Mirrors `rolesOf` in
+ * `convex/lib/helpers.ts`.
+ */
+export function grantedRolesOf(user: RoleBearer): AppRole[] {
+  const granted = new Set<AppRole>();
+  granted.add((user?.role ?? "user") as AppRole);
+  for (const role of user?.roles ?? []) granted.add(role as AppRole);
+  return Array.from(granted);
+}
+
+/**
+ * True when any of `roles` is granted. Mirrors `hasAnyRole` in
+ * `convex/lib/helpers.ts`, which authorizes the matching backend calls.
+ */
+export function hasAnyRole(user: RoleBearer, roles: readonly AppRole[]): boolean {
+  const granted = grantedRolesOf(user);
+  return roles.some((role) => granted.includes(role));
 }
 
 export function isStaffRole(role?: string | null) {
@@ -98,6 +136,8 @@ export function hasDashboardRole(role?: string | null): boolean {
     role === "red_cross" ||
     role === "blood_bank" ||
     role === "hospital" ||
+    role === "pharmacy" ||
+    role === "doctor" ||
     role === "guardian" ||
     role === "drone_ops" ||
     role === "admin"
@@ -116,7 +156,7 @@ export const ROLE_CARDS = [
     title: "Donor",
     description:
       "Give blood, request blood for a patient, and add either profile from one verified account.",
-    href: "/signup/community",
+    href: "/signup/donor",
     accent: "crimson" as const,
   },
   {
@@ -136,11 +176,13 @@ export const ROLE_CARDS = [
     accent: "amber" as const,
   },
   {
-    role: "guardian",
-    title: "Guardian ambulance provider",
+    role: "pharmacy",
+    title: "Pharmacy",
     description:
-      "Register ambulances, manage drivers, accept nearby bookings and share live journey status.",
-    href: "/signup/guardian",
-    accent: "navy" as const,
+      "Open a medicine receipt sent by a hospital doctor by typing the donor's LifeLink ID.",
+    href: "/signup/pharmacy",
+    accent: "teal" as const,
   },
+  // Guardian is no longer offered at role selection. Its sign-up page and
+  // dashboard stay available for providers added through the donor workspace.
 ];

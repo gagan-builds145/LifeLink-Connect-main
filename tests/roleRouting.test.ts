@@ -56,13 +56,13 @@ describe("home route and logo decisions", () => {
     ).toEqual({ type: "loading" });
   });
 
-  test("signed-out visitors and unfinished accounts keep public/setup destinations", () => {
+  test("signed-out visitors and unfinished sign-ups both land on the public page", () => {
     expect(
       resolveHomeRoute({ isLoading: false, isAuthenticated: false }),
     ).toEqual({ type: "landing" });
     expect(resolveLogoHref()).toBe("/");
     expect(
       resolveHomeRoute({ isLoading: false, isAuthenticated: true, role: "user" }),
-    ).toEqual({ type: "redirect", to: "/signup" });
+    ).toEqual({ type: "landing" });
   });
 });

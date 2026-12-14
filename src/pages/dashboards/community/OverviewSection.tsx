@@ -4,10 +4,10 @@ import {
   SectionHeading,
   SkeletonCards,
   SkeletonPanel,
-  activityMeta,
   type ActivityItem,
 } from "@/components/lifelink/community/shared";
 import { BloodGroupChip, EmptyState, StatCard, StatusBadge } from "@/components/lifelink/ui-bits";
+import { activityMeta } from "@/lib/community-activity";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { formatDate, formatRelative } from "@/lib/blood";
@@ -141,9 +141,6 @@ export function OverviewSection({ onNavigate }: { onNavigate: (section: SectionK
             <div className="flex flex-wrap gap-2">
               <Button className="gap-1.5" onClick={() => onNavigate("donate")}>
                 <HeartHandshake className="size-4" /> Become a donor
-              </Button>
-              <Button variant="outline" className="gap-1.5" onClick={() => onNavigate("request")}>
-                <Droplets className="size-4" /> Request blood
               </Button>
             </div>
           </div>

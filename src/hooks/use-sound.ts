@@ -34,6 +34,13 @@ export function useSound(): UseSoundReturn {
   const [state, setState] = useState<SoundState>("idle");
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const readyRef = useRef(false);
+  // The element is created once; the listeners read the latest mute choice
+  // through this ref instead of capturing the value from the first render.
+  const mutedRef = useRef(muted);
+
+  useEffect(() => {
+    mutedRef.current = muted;
+  }, [muted]);
 
   useEffect(() => {
     if (audioRef.current) return;
@@ -45,7 +52,7 @@ export function useSound(): UseSoundReturn {
       audio.addEventListener("canplaythrough", () => {
         if (!readyRef.current) {
           readyRef.current = true;
-          setState(muted ? "muted" : "ready");
+          setState(mutedRef.current ? "muted" : "ready");
         }
       });
 

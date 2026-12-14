@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/hooks/use-auth";
 import { COMPONENT_LABELS, formatDateTime, formatRelative } from "@/lib/blood";
-import { ROLE_LABELS, type AppRole } from "@/lib/roles";
+import { ROLE_LABELS, hasAnyRole, type AppRole } from "@/lib/roles";
 import { MISSION_STATE_LABELS, storageRangeFor, type MissionState } from "@/lib/supply";
 import { cn, friendlyError } from "@/lib/utils";
 import { useMutation, useQuery } from "convex/react";
@@ -99,6 +99,7 @@ export default function DroneOps() {
 
   const [tab, setTab] = useState("live");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [settingsDroneId, setSettingsDroneId] = useState<string | null>(null);
   const [transferChoice, setTransferChoice] = useState("");
   const [droneChoice, setDroneChoice] = useState("");
   const [routeAuthorized, setRouteAuthorized] = useState(true);
@@ -140,7 +141,11 @@ export default function DroneOps() {
   const registerDrone = useMutation(api.drones.registerDrone);
   const addZone = useMutation(api.drones.addAirspaceZone);
 
-  const canOperate = user?.role === "drone_ops" || user?.role === "admin";
+  // The server authorizes every drone action from the granted roles
+  // (`DRONE_ROLES` in convex/lib/helpers.ts), not the active workspace, so the
+  // controls must follow the same rule: a multi-role account may be sitting in
+  // a community or hospital workspace and still hold drone operations.
+  const canOperate = hasAnyRole(user, ["drone_ops", "admin"]);
   const role = (user?.role ?? "drone_ops") as AppRole;
 
   const defaultMissionId = useMemo(() => {
@@ -978,14 +983,33 @@ export default function DroneOps() {
                         <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-1">
                           <BatteryCharging className="size-2.5" /> {drone.batteryPct}%
                         </span>
-                        <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-1">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setSettingsDroneId((current) =>
+                              current === String(drone._id) ? null : String(drone._id),
+                            )
+                          }
+                          aria-expanded={settingsDroneId === String(drone._id)}
+                          aria-controls={`link-settings-${drone._id}`}
+                          title="Open connection settings"
+                          className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-1 hover:bg-muted/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                        >
                           {drone.linkStatus === "online" ? (
                             <Wifi className="size-2.5 text-teal-600" />
+                          ) : drone.linkStatus === "degraded" ? (
+                            <WifiOff className="size-2.5 text-amber-600" />
                           ) : (
                             <WifiOff className="size-2.5 text-rose-600" />
                           )}
                           {drone.linkStatus}
-                        </span>
+                          <ChevronRight
+                            className={cn(
+                              "size-2.5 transition-transform",
+                              settingsDroneId === String(drone._id) && "rotate-90",
+                            )}
+                          />
+                        </button>
                         <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-1">
                           <Thermometer className="size-2.5" /> {drone.containerTempC} °C
                         </span>
@@ -1017,6 +1041,107 @@ export default function DroneOps() {
                         <p className="font-semibold capitalize">{drone.maintenanceStatus}</p>
                       </div>
                     </div>
+                    {settingsDroneId === String(drone._id) && (
+                      <div
+                        id={`link-settings-${drone._id}`}
+                        className="mt-2 rounded-lg border border-border bg-muted/20 p-2.5"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-1.5">
+                          <p className="text-[9px] font-bold uppercase tracking-[0.08em] text-muted-foreground">
+                            Connection settings
+                          </p>
+                          <span className="text-[8.5px] text-muted-foreground">
+                            Simulated telemetry · no aircraft is commanded
+                          </span>
+                        </div>
+                        <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                          <div>
+                            <p className="text-[8px] uppercase tracking-[0.08em] text-muted-foreground">
+                              Link state
+                            </p>
+                            <div className="mt-1 flex flex-wrap gap-1">
+                              {(["online", "degraded", "offline"] as const).map((state) => (
+                                <button
+                                  key={state}
+                                  type="button"
+                                  aria-pressed={drone.linkStatus === state}
+                                  disabled={!canOperate || busy === `link-${drone._id}`}
+                                  onClick={() => {
+                                    if (drone.linkStatus === state) return;
+                                    void act(
+                                      `link-${drone._id}`,
+                                      () => updateDrone({ droneId: drone._id, linkStatus: state }),
+                                      `Link set to ${state}.`,
+                                    );
+                                  }}
+                                  className={cn(
+                                    "rounded-full border px-2 py-1 text-[9px] font-semibold capitalize disabled:opacity-60",
+                                    drone.linkStatus === state
+                                      ? "border-primary bg-primary/10 text-primary"
+                                      : "border-border bg-background text-muted-foreground hover:text-foreground",
+                                  )}
+                                >
+                                  {state}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                          <div>
+                            <p className="text-[8px] uppercase tracking-[0.08em] text-muted-foreground">
+                              GPS fix
+                            </p>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="mt-1 h-7 gap-1 text-[9px]"
+                              disabled={!canOperate || busy === `gps-${drone._id}`}
+                              onClick={() =>
+                                void act(
+                                  `gps-${drone._id}`,
+                                  () =>
+                                    updateDrone({
+                                      droneId: drone._id,
+                                      gpsAvailable: !drone.gpsAvailable,
+                                    }),
+                                  drone.gpsAvailable ? "GPS marked unavailable." : "GPS marked available.",
+                                )
+                              }
+                            >
+                              <Radio className="size-3" />
+                              {drone.gpsAvailable ? "GPS available" : "GPS unavailable"}
+                            </Button>
+                          </div>
+                        </div>
+                        <dl className="mt-2 grid grid-cols-2 gap-1.5 text-[9px] sm:grid-cols-4">
+                          <div className="rounded-lg bg-background p-1.5">
+                            <dt className="text-[8px] uppercase tracking-[0.08em] text-muted-foreground">
+                              Last seen
+                            </dt>
+                            <dd className="font-semibold">{formatRelative(drone.lastSeenAt)}</dd>
+                          </div>
+                          <div className="rounded-lg bg-background p-1.5">
+                            <dt className="text-[8px] uppercase tracking-[0.08em] text-muted-foreground">
+                              Controller
+                            </dt>
+                            <dd className="font-semibold uppercase">{drone.flightController}</dd>
+                          </div>
+                          <div className="rounded-lg bg-background p-1.5">
+                            <dt className="text-[8px] uppercase tracking-[0.08em] text-muted-foreground">
+                              Base
+                            </dt>
+                            <dd className="font-semibold">{drone.baseName}</dd>
+                          </div>
+                          <div className="rounded-lg bg-background p-1.5">
+                            <dt className="text-[8px] uppercase tracking-[0.08em] text-muted-foreground">
+                              Payload bay
+                            </dt>
+                            <dd className="font-semibold">
+                              {drone.containerReady ? "Ready" : "Not ready"} · {drone.containerTempC} °C
+                            </dd>
+                          </div>
+                        </dl>
+                      </div>
+                    )}
                     {canOperate && (
                       <div className="mt-2 flex flex-wrap gap-1.5">
                         <Button

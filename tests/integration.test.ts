@@ -659,6 +659,29 @@ describe("Convex donor fallback and notifications", () => {
     const afterAccept = await t.run((ctx) => ctx.db.get(invitations[0]._id));
     expect(afterAccept?.status).toBe("accepted");
     expect(afterAccept?.appointmentAt).toBeGreaterThan(Date.now());
+
+    // The donor gets their own appointment confirmation: an in-app notice and
+    // one queued email job through the shared outbox.
+    const appointmentDedupe = `donor-appointment-confirmed:${invitations[0]._id}`;
+    const confirmation = await t.run(async (ctx) => {
+      const notification = await ctx.db
+        .query("notifications")
+        .withIndex("by_dedupe", (q) => q.eq("dedupeKey", appointmentDedupe))
+        .first();
+      const job = await ctx.db
+        .query("notificationJobs")
+        .withIndex("by_idempotency", (q) => q.eq("idempotencyKey", `${appointmentDedupe}:email`))
+        .first();
+      return { notification, job };
+    });
+    expect(confirmation.notification?.userId).toBe(donorUser);
+    expect(confirmation.notification?.title).toBe("Donation appointment confirmed");
+    expect(confirmation.notification?.read).toBe(false);
+    expect(confirmation.job?.channel).toBe("email");
+    expect(confirmation.job?.recipient).toBe("donor@test.example");
+    expect(confirmation.job?.subject).toBe("Your LifeLink donation appointment is confirmed");
+    expect(confirmation.job?.status).toBe("queued");
+
     const batchAfter = await t.run((ctx) => ctx.db.get(network.batch));
     expect(batchAfter?.unitsAvailable).toBe(2);
     expect(batchAfter?.unitsReserved).toBe(1);

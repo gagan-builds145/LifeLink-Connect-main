@@ -182,6 +182,13 @@ Files: `ml_service/app/main.py`, `ml_service/app/schemas.py`,
 - Per-request model timeout (`ML_REQUEST_TIMEOUT_SECONDS`, 20 s default) → 504.
 - Wildcard CORS refuses startup; docs/OpenAPI disabled when auth is required.
 - Safe error bodies and a global exception handler that logs type only.
+- Advisory contract: `advisory_only` plus the clinical safety statement are
+  attached only to successful model outputs of the three legacy endpoints
+  (`/v1/demand/forecast`, `/v1/donor/predict`, `/v1/inventory/anomaly`). HTTP
+  error responses (401, 403, 422, 429, 413, 500, 504) are transport,
+  validation or authorization failures rather than model outputs and carry only
+  `{"detail": ...}`; they are intentionally excluded from the model-output
+  advisory contract.
 - Access logs contain method, path, status and duration — never payloads,
   donor/patient identifiers or tokens.
 - Convex restricts who can call each action (`authorizeMlAction`: admin for
@@ -231,6 +238,14 @@ Files: `src/convex/drones.ts`, `drone_bridge/sitl_bridge.py`.
 
 - Baseline CSP + referrer policy in `index.html`; production CSP/HSTS headers in
   `deploy/nginx/lifelink.conf`.
+- Two scripts are injected by the hosting platform, not by LifeLink: the
+  Cloudflare Web Analytics beacon (`static.cloudflareinsights.com/beacon.min.js/`)
+  and the platform toolbar's screenshot helper (`cdn.jsdelivr.net/npm/html2canvas-pro@2.0.4/dist/`).
+  They are allowed by path in `script-src-elem` only, with
+  `https://cloudflareinsights.com` for the beacon's RUM endpoint. `script-src`
+  still blocks every other third-party script, so any other CDN or host stays
+  non-executable. Remove these two entries if the platform stops injecting
+  them; bump the `html2canvas-pro` version only if the toolbar moves off 2.0.4.
 - React escapes rendered text; no `dangerouslySetInnerHTML` in app code.
 - Contact submissions reject obvious script/`onerror` payloads server-side and
   render whatever is stored as text.
@@ -391,3 +406,24 @@ Do not record a scan as passed unless it actually ran against the lockfile.
 - Review Convex function logs for `[security]` lines to see throwing denials
   that could not be persisted transactionally.
 - Keep `VITE_*` limited to public configuration.
+
+---
+
+## Malware scanner Railway preparation
+
+The scanner service (`services/malware-scanner/`) is prepared for deployment as
+a separate Railway service with ClamAV in the same container:
+
+- ClamAV daemon port 3310 is never published; only the scanner HTTP API is
+  exposed.
+- `GET /health` returns 503 until ClamAV responds to PING and definitions are
+  loaded. A running Node process alone is never reported as operational.
+- Bearer token authentication uses constant-time comparison; missing/invalid
+  tokens return 401 with no scan.
+- Uploaded bytes are never logged; only scan status, engine, signature name and
+  safe operational messages are stored.
+- Documents remain quarantined on unavailable, timeout, malformed or invalid
+  scanner responses; only a validated `clean` result unlocks download/review.
+
+No production deployment, secret change or Convex migration was performed by
+this preparation step.

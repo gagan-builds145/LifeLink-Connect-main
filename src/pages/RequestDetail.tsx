@@ -38,6 +38,7 @@ import {
   formatRelative,
   type Component,
 } from "@/lib/blood";
+import { hasAnyRole } from "@/lib/roles";
 import { useAuth } from "@/hooks/use-auth";
 import { useMutation, useQuery } from "convex/react";
 import {
@@ -78,11 +79,12 @@ export default function RequestDetail() {
   const requestId = id as Id<"bloodRequests">;
   const detail = useQuery(api.requests.getDetail, id ? { id: requestId } : "skip");
   const me = useQuery(api.profiles.me);
-  const role = (me?.user.role ?? user?.role ?? "user") as string;
-
-  const isRedCross =
-    role === "red_cross" || role === "blood_bank" || role === "admin";
-  const isHospital = role === "hospital";
+  // Match is admitted by granted role, exactly like the staff routes and the
+  // backend queries. An account can hold a staff grant while another workspace
+  // is active, so the active role alone must not hide these panels.
+  const viewer = me?.user ?? user;
+  const isRedCross = hasAnyRole(viewer, ["red_cross", "blood_bank", "admin"]);
+  const isHospital = hasAnyRole(viewer, ["hospital"]);
 
   const batches = useQuery(
     api.inventory.orgBatchesForRequest,

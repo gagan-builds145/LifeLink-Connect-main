@@ -9,16 +9,12 @@ export type HomeRouteDecision =
  * Decide what `/` renders without exposing the public landing page while
  * authentication is still being restored.
  *
- * Signed-out visitors get the landing page. A guest identity left behind by the
- * old demo path is not an account either: it has no dashboard role, so sending
- * it to role setup made the landing page unreachable for a visitor who never
- * signed in. Every authenticated non-guest account with a finished role is sent
- * to the dashboard resolved by `dashboardPathForRole`; an unfinished account is
- * sent to role setup — never to a default donor dashboard.
+ * Root is the public page for every visitor without a workspace: signed-out
+ * visitors, legacy guests, and accounts that have not chosen a role yet. Only an
+ * account with a dashboard role is redirected, to `dashboardPathForRole`.
  *
- * `landingIntent` is the app icon's explicit request for the public page. It is
- * honoured for any visitor, including a signed-in one, so the icon can always
- * reach the landing page instead of bouncing back to a workspace.
+ * `landingIntent` is the app icon's explicit request for the public page, so the
+ * icon reaches it even from a signed-in session.
  */
 export function resolveHomeRoute(input: {
   isLoading: boolean;
@@ -42,12 +38,12 @@ export function resolveHomeRoute(input: {
     return input.authInProgress ? { type: "redirect", to: AUTH_ROUTE } : { type: "landing" };
   }
 
-  return {
-    type: "redirect",
-    to: hasDashboardRole(input.role)
-      ? dashboardPathForRole(input.role)
-      : "/signup",
-  };
+  // Signed in but still on the placeholder `user` role: no workspace yet. The
+  // landing page links to `/signup`, and `DashboardRedirect` still finishes
+  // sign-up after sign-in, so nothing is stranded.
+  if (!hasDashboardRole(input.role)) return { type: "landing" };
+
+  return { type: "redirect", to: dashboardPathForRole(input.role) };
 }
 
 /** Where the sign-in / code screen lives. */

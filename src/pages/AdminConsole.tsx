@@ -29,7 +29,7 @@ import {
   Truck,
   Zap,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 function Panel({
@@ -169,6 +169,10 @@ export default function AdminConsole() {
   const guardianApplications = useQuery(api.guardian.listApplications);
 
   const [tab, setTab] = useState("overview");
+  const [scannerStatus, setScannerStatus] = useState<
+    | { configured: boolean; reachable: boolean; ready: boolean; status: string; message: string }
+    | undefined
+  >(undefined);
   const [busy, setBusy] = useState<string | null>(null);
   const [email, setEmail] = useState("");
   const [requestingOrg, setRequestingOrg] = useState("");
@@ -188,6 +192,33 @@ export default function AdminConsole() {
   const trainDonorModel = useAction(api.ml.trainDonorModel);
   const trainDemandModel = useAction(api.ml.trainDemandModel);
   const checkMlService = useAction(api.ml.mlServiceStatus);
+  const checkScanner = useAction(api.scan.scannerStatus);
+  useEffect(() => {
+    void checkScanner()
+      .then((result) => setScannerStatus(result))
+      .catch(() =>
+        setScannerStatus({
+          configured: false,
+          reachable: false,
+          ready: false,
+          status: "unavailable",
+          message: "Malware scanner status check failed.",
+        }),
+      );
+  }, [checkScanner]);
+  useEffect(() => {
+    void checkScanner()
+      .then((result) => setScannerStatus(result))
+      .catch(() =>
+        setScannerStatus({
+          configured: false,
+          reachable: false,
+          ready: false,
+          status: "unavailable",
+          message: "Malware scanner status check failed.",
+        }),
+      );
+  }, [checkScanner]);
   const loadAiCatalog = useAction(api.ml.aiModelCatalog);
   const mlTelemetry = useQuery(api.ml.mlInferenceSummary, { days: 7 });
   const reviewApplication = useMutation(api.guardian.reviewApplication);
@@ -195,6 +226,7 @@ export default function AdminConsole() {
   const [reviewReasons, setReviewReasons] = useState<Record<string, string>>({});
   const promoteAiModel = useMutation(api.aiRegistry.promoteModel);
   const disableAiModel = useMutation(api.aiRegistry.disableModel);
+  const registerBundledModels = useMutation(api.aiBundledModels.registerBundledModels);
   const [aiCatalog, setAiCatalog] = useState<{
     reachable: boolean;
     models: AiCatalogModel[];
@@ -202,6 +234,14 @@ export default function AdminConsole() {
   } | null>(null);
 
   const verified = facilities ?? [];
+
+  /** Registered model versions keyed by kind+version, so the catalog can show
+   * registration/validation/deployment state instead of only disk readiness. */
+  const registryByVersion = new Map(
+    (aiStorage?.models.registry ?? []).map((item) => [`${item.kind}:${item.version}`, item]),
+  );
+  const registeredModel = (name: string, version: string | null | undefined) =>
+    version ? registryByVersion.get(`${name}:${version}`) : undefined;
 
   const run = async (key: string, fn: () => Promise<unknown>, success: string) => {
     setBusy(key);
@@ -338,6 +378,12 @@ export default function AdminConsole() {
                       value={`${overview.notifications.failed} failed`}
                       tone={overview.notifications.failed > 0 ? "bad" : "ok"}
                       detail={`${overview.notifications.queued} queued · ${overview.notifications.total} total`}
+                    />
+                    <StatusRow
+                      label="Document scanning (malware)"
+                      value={scannerStatus?.status ?? "checking"}
+                      tone={scannerStatus?.ready ? "ok" : "bad"}
+                      detail={scannerStatus?.message ?? "Checking scanner availability"}
                     />
                     <StatusRow
                       label="Critical anomalies"
@@ -1288,6 +1334,11 @@ export default function AdminConsole() {
                               {model.ready ? `Ready · ${model.version ?? "version unknown"}` : model.status ?? "Not trained"}
                             </p>
                             <p className="text-[8px] text-muted-foreground">
+                              {registeredModel(model.name, model.version)
+                                ? `Registry: ${registeredModel(model.name, model.version)!.status} · ${registeredModel(model.name, model.version)!.validationStatus} · ${registeredModel(model.name, model.version)!.deploymentStatus}`
+                                : "Not registered in Convex"}
+                            </p>
+                            <p className="text-[8px] text-muted-foreground">
                               {typeof model.dataset_size === "number" && model.dataset_size > 0
                                 ? `Dataset ${model.dataset_size.toLocaleString()} rows`
                                 : "Dataset size not recorded"}
@@ -1383,7 +1434,35 @@ export default function AdminConsole() {
                     </div>
                   </div>
                   <div className="rounded-lg border border-border bg-background p-2.5">
-                    <p className="text-[8px] font-bold uppercase tracking-[0.1em] text-muted-foreground">Candidates awaiting approval</p>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-[8px] font-bold uppercase tracking-[0.1em] text-muted-foreground">Candidates awaiting approval</p>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-6 text-[9px]"
+                        disabled={busy === "ai-register"}
+                        onClick={() =>
+                          void run(
+                            "ai-register",
+                            async () => {
+                              const result = await registerBundledModels({});
+                              toast.success("Bundled models registered", {
+                                description: `${result.modelsCreated} created · ${result.modelsUpdated} updated · ${result.modelsUnchanged} unchanged`,
+                              });
+                              return result;
+                            },
+                            "Model registration completed.",
+                          )
+                        }
+                      >
+                        {busy === "ai-register" ? (
+                          <Loader2 className="size-3 animate-spin" />
+                        ) : (
+                          <BrainCircuit className="size-3" />
+                        )}
+                        Register bundled models
+                      </Button>
+                    </div>
                     <div className="mt-1.5 space-y-1.5">
                       {aiStorage?.models.recentCandidates.length ? (
                         aiStorage.models.recentCandidates.map((model) => (

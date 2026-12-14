@@ -1,5 +1,6 @@
 import { api } from "@/convex/_generated/api";
 import { DashboardShell } from "@/components/lifelink/DashboardShell";
+import { RoleSwitcher } from "@/components/lifelink/RoleSwitcher";
 import {
   SectionErrorBoundary,
   SkeletonCards,
@@ -15,6 +16,7 @@ import {
   Search,
   Settings2,
   CalendarHeart,
+  Stethoscope,
 } from "lucide-react";
 import { useSearchParams } from "react-router";
 import { COMMUNITY_SIDEBAR_KEYS } from "@/lib/communityNavigation";
@@ -91,6 +93,8 @@ export default function CommunityDashboard() {
   const loading = me === undefined;
   const hasDonor = Boolean(me?.donor);
   const hasRequestor = Boolean(me?.requestor);
+  const isDoctor = Boolean(me?.user.roles.includes("doctor"));
+  const isGuardian = Boolean(me?.user.roles.includes("guardian"));
   const roleLabel =
     hasDonor && hasRequestor
       ? "Donor & Requestor"
@@ -126,10 +130,27 @@ export default function CommunityDashboard() {
       accentIcon={HeartHandshake}
       quickLinks={[
         { label: "Book an ambulance", href: "/ambulance?auto=1", icon: Ambulance },
-        { label: "Register as Guardian", href: "/guardian/onboarding", icon: Ambulance },
+        // A doctor is added by a hospital, never at sign-up. The Doctor
+        // workspace replaces the Guardian entry for a doctor. A donor who is
+        // already an approved Guardian gets a switch to that workspace.
+        isDoctor
+          ? { label: "Doctor workspace", href: "/doctor/dashboard", icon: Stethoscope }
+          : isGuardian
+            ? { label: "Guardian workspace", href: "/guardian/dashboard", icon: Ambulance }
+            : { label: "Register as Guardian", href: "/guardian/onboarding", icon: Ambulance },
         { label: "Verified blood search", href: "/blood-search", icon: Search },
         { label: "Public donation camps", href: "/donation-camps", icon: CalendarHeart },
-        { label: "Request records", href: "/community/dashboard?section=request", icon: ClipboardList },
+        // A donor dashboard has no request entry point. A requestor-only
+        // account keeps it to reach its own requests.
+        ...(hasDonor
+          ? []
+          : [
+              {
+                label: "Request records",
+                href: "/community/dashboard?section=request",
+                icon: ClipboardList,
+              },
+            ]),
       ]}
     >
       {loading ? (
@@ -143,6 +164,7 @@ export default function CommunityDashboard() {
         </div>
       ) : (
         <section role="region" aria-label={`${SECTION_LABELS[section]} section`}>
+          <RoleSwitcher className="mb-4 rounded-2xl border border-border bg-card p-4" />
           <SectionErrorBoundary label={section} scope="CommunityDashboard">
             {section === "overview" && <OverviewSection onNavigate={go} />}
             {section === "donate" && <DonateSection donor={me?.donor ?? null} onNavigate={go} />}

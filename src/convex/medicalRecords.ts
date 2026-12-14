@@ -4,6 +4,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import {
   audit,
   getDonorProfile,
+  hasAnyRole,
   requireOrganization,
   requireRole,
   requireUser,
@@ -90,7 +91,7 @@ export const lookupDonorByLifeLinkId = query({
     const donor = await getDonorProfile(ctx, entry.userId);
     if (!donor) throw safeError("That LifeLink ID is not linked to a donor profile.");
     const canSeeContact =
-      donor.shareContact && ["red_cross", "blood_bank"].includes(roleOf(user));
+      donor.shareContact && hasAnyRole(user, ["red_cross", "blood_bank"]);
     return {
       _id: donor._id,
       donorId: donor.donorId,
@@ -325,7 +326,10 @@ export const donorMedicalRecordsForHospital = query({
         _id: donor._id,
         donorId: donor.donorId,
         lifeLinkId: entry.lifeLinkId,
-        fullName: donor.shareContact && roleOf(user) === "red_cross" ? donor.fullName : "Donor (contact protected)",
+        fullName:
+          donor.shareContact && hasAnyRole(user, ["red_cross"])
+            ? donor.fullName
+            : "Donor (contact protected)",
         bloodGroup: donor.bloodGroup,
         city: donor.city,
       },
@@ -387,7 +391,7 @@ export const getMedicalRecordUrl = mutation({
       return await ctx.storage.getUrl(meta.storageId);
     }
 
-    if (roleOf(user) === "hospital" || roleOf(user) === "red_cross") {
+    if (hasAnyRole(user, ["hospital", "red_cross"])) {
       if (!organizationId) throw safeError("Your organization is not set.");
       const consent = await ctx.db
         .query("donorMedicalConsents")
@@ -542,7 +546,10 @@ export const consentedDonorsForHospital = query({
         return donor ? {
           donorProfileId: c.donorProfileId,
           lifeLinkId: idEntry?.lifeLinkId ?? donor.donorId,
-          fullName: donor.shareContact && roleOf(user) === "red_cross" ? donor.fullName : "Donor (contact protected)",
+          fullName:
+          donor.shareContact && hasAnyRole(user, ["red_cross"])
+            ? donor.fullName
+            : "Donor (contact protected)",
           bloodGroup: donor.bloodGroup,
           city: donor.city,
           consentedAt: c.grantedAt,

@@ -172,6 +172,9 @@ export const userRoleValidator = v.union(
   v.literal("red_cross"),
   v.literal("blood_bank"),
   v.literal("hospital"),
+  v.literal("pharmacy"),
+  /** Added only by a hospital; never offered at sign-up. */
+  v.literal("doctor"),
   v.literal("guardian"),
   v.literal("drone_ops"),
   v.literal("user"),

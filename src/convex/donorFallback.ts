@@ -4,9 +4,41 @@ import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import { audit, getDonorProfile, requireStaff, requireUser } from "./lib/helpers";
 import { logCommunityActivity } from "./lib/community";
-import { queueForDonors, queueForOrganization } from "./lib/messaging";
+import { queueForDonors, queueForOrganization, queueNotification } from "./lib/messaging";
 import { DONOR_FALLBACK_NOTE } from "../lib/supply";
 import type { DonorEscalationResult } from "./donorPrediction";
+
+const IST_MONTHS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+];
+
+/**
+ * Formats an appointment time in IST (UTC+5:30) for donor-facing emails.
+ * The Convex server runs in UTC, so a bare `toLocaleString()` would show the
+ * wrong local time to donors in India.
+ */
+function formatAppointmentIst(ms: number): string {
+  const shifted = new Date(ms + 5.5 * 3_600_000);
+  const day = shifted.getUTCDate();
+  const month = IST_MONTHS[shifted.getUTCMonth()];
+  const year = shifted.getUTCFullYear();
+  const hours24 = shifted.getUTCHours();
+  const minutes = String(shifted.getUTCMinutes()).padStart(2, "0");
+  const suffix = hours24 >= 12 ? "PM" : "AM";
+  const hours12 = hours24 % 12 === 0 ? 12 : hours24 % 12;
+  return `${day} ${month} ${year}, ${hours12}:${minutes} ${suffix} IST`;
+}
 
 /**
  * Temporary, revocable location-sharing consent. No donor location is exposed
@@ -210,6 +242,23 @@ export const respond = mutation({
         link: "/red-cross/dashboard",
       });
     }
+
+    // The donor also gets a confirmation of their own appointment. This goes
+    // through the same outbox, so Brevo is tried first and Resend is the
+    // fallback. The centre details are included only after acceptance.
+    const centreDetails = center
+      ? ` Centre: ${center.name}${center.address ? `, ${center.address}` : ""}.`
+      : " The coordinating team will share the centre details.";
+    await queueNotification(ctx, {
+      userId: user._id,
+      title: "Donation appointment confirmed",
+      body: `Your donation appointment is confirmed for ${formatAppointmentIst(appointmentAt)}.${centreDetails} Final eligibility and screening happen at the centre.`,
+      kind: "match",
+      dedupeKey: `donor-appointment-confirmed:${invite._id}`,
+      link: "/community/dashboard?section=donate",
+      emailSubject: "Your LifeLink donation appointment is confirmed",
+      emailTemplate: "appointment",
+    });
 
     await audit(ctx, {
       actor: user,

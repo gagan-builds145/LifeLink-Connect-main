@@ -2,7 +2,7 @@
 
 ## Code Status: ✅ PRODUCTION-READY
 
-The Phase 3 malware scanning code is **complete and production-ready** on the application layer. All verification checks pass:
+The Phase 3 malware scanning code is **complete on the application layer**, but scanner availability is environment-dependent and must be verified by a successful health check. All verification checks pass:
 
 - **Build**: `bun run build` exits 0 ✅
 - **Tests**: `bun test` runs 225 pass, 0 fail across 22 files ✅

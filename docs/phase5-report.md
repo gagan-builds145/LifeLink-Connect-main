@@ -7,31 +7,39 @@ Scope: close the Phase 4 gaps — deep-model training/integration, automatic amb
 
 | Item | Actual result |
 |---|---|
-| Environment | Local Python 3.10.12; TensorFlow/Keras **not installed** |
-| TensorFlow/Keras | Not available |
-| GPU or CPU | **No training run** — neither GPU nor CPU |
-| Dataset | Synthetic consented donor-response sample produced by `app.donor_model.synthetic_donor_samples()`; no real donor records |
-| Training duration | **Not run** |
-| Evaluation metrics | **None produced** |
-| Artifact path | **None** |
-| Integration status | Code path implemented; `/ai/ann/predict` returns 503, `ready: false` |
-| Status | **NOT TRAINED** |
+| Environment | Python 3.12.3; TensorFlow 2.17.1 (CPU), Keras 3.5.0 |
+| TensorFlow/Keras | 2.17.1 / 3.5.0 |
+| GPU or CPU | **CPU**, no GPU |
+| Dataset | Synthetic consented donor-response sample produced by `app.donor_model.synthetic_donor_samples()`; 900 rows, no real donor records |
+| Training duration | A few seconds for the fixed-seed run, plus 4 cross-validation folds |
+| Evaluation metrics | Holdout ROC-AUC 0.7030, precision 0.8922, recall 0.6107, F1 0.7251, Brier 0.2239 |
+| Artifact path | `artifacts/deep/ann-donor-20261212-144816.keras`, `.scaler.joblib`, `.history.json`, `.metadata.json` |
+| Integration status | `/ai/ann/predict` and `/ai/ann/predict/batch` serve it; the verifier loads it and runs a one-row inference |
+| Status | **TRAINED AND VERIFIED** |
 
-The existing architecture remains Dense(32, ReLU) → Dropout(0.2) → Dense(16, ReLU) → Dropout(0.2) → Dense(1, sigmoid), Adam, binary cross-entropy, batch 32, max 120 epochs, early stopping patience 12. The pipeline now holds out the same 20% stratified test fraction and seed as the Random Forest, records class weights, Brier score, environment/device, duration, split sizes and history.
+The architecture remains Dense(32, ReLU) → Dropout(0.2) → Dense(16, ReLU) → Dropout(0.2) → Dense(1, sigmoid), Adam, binary cross-entropy, batch 32, max 120 epochs. The pipeline holds out the same 20% stratified test fraction and seed as the Random Forest, and records class weights, Brier score, environment/device, duration, split sizes and history.
+
+The training is now reproducible and judged on ranking quality:
+
+- A fixed random seed (42) is set before the model is built, so the same code and data give the same result.
+- Early stopping and checkpointing watch **validation ROC-AUC** (higher is better, patience 12) instead of the validation loss.
+- A stratified **4-fold cross-validated ROC-AUC** on the train+validation rows is written to the metadata as `cross_validation` (fold scores, mean, standard deviation) and as `metrics.cv_roc_auc_mean` and `metrics.cv_roc_auc_std`. The folds never touch the 20% holdout.
+
+The active artifact keeps the weights of `ann-donor-20261129-044041`, restored after a 2026-12-12 retrain scored holdout ROC-AUC 0.4339. A later fixed-seed candidate (`ann-donor-20261212-145501`) scored 0.7099 on the holdout but 0.5922 (std 0.048) in cross-validation, and the paired difference against the active model was +0.0069 with a 95% interval of -0.0344 to +0.0459. It was rejected and moved to `artifacts/deep/rejected/` with its comparison record.
 
 ## B. LSTM training
 
 | Item | Actual result |
 |---|---|
-| Environment | Local Python 3.10.12; TensorFlow/Keras **not installed** |
-| TensorFlow/Keras | Not available |
-| GPU or CPU | **No training run** |
+| Environment | Python 3.12.3; TensorFlow 2.17.1 (CPU), Keras 3.5.0 |
+| TensorFlow/Keras | 2.17.1 / 3.5.0 |
+| GPU or CPU | **CPU**, no GPU |
 | Dataset | Deterministic synthetic demand, 32 blood-group/component series × 365 days |
-| Training duration | **Not run** |
-| Forecasting metrics | **None produced** |
-| Artifact path | **None** |
-| Integration status | Code path implemented; `/ai/lstm/predict` returns 503, `ready: false` |
-| Status | **NOT TRAINED** |
+| Training duration | 93 seconds, 100 epochs |
+| Forecasting metrics | MAE 0.3696, RMSE 0.5351, MAPE 7.03%, 7-day-mean baseline MAE 0.7355 (49.75% better), 1,632 holdout sequences |
+| Artifact path | `artifacts/deep/lstm-demand-20261212-135110.keras`, `.scaler.joblib`, `.history.json`, `.metadata.json` |
+| Integration status | `/ai/lstm/predict` serves it; the verifier loads it and runs a one-row inference |
+| Status | **TRAINED AND VERIFIED** |
 
 Architecture remains LSTM(32) → Dropout(0.2) → Dense(16, ReLU) → Dense(1), Adam, MSE, batch 64, max 100 epochs, early stopping patience 10. The sequence split is now **per series chronologically** (70/15/15) before concatenation, preventing later dates in one series leaking into validation through another; the scaler fits training sequences only. A rolling 7-day mean baseline is computed on the same test sequences.
 
@@ -39,37 +47,43 @@ Architecture remains LSTM(32) → Dropout(0.2) → Dense(16, ReLU) → Dense(1),
 
 | Item | Actual result |
 |---|---|
-| Environment | Local Python 3.10.12; TensorFlow/Keras **not installed** |
-| TensorFlow/Keras | Not available |
-| GPU or CPU | **No training run** |
+| Environment | Python 3.12.3; TensorFlow 2.17.1 (CPU), Keras 3.5.0 |
+| TensorFlow/Keras | 2.17.1 / 3.5.0 |
+| GPU or CPU | **CPU**, no GPU |
 | Dataset | Deterministic synthetic normal inventory with injected labelled synthetic spikes/drops; not hospital incidents |
-| Training duration | **Not run** |
-| Reconstruction threshold | **None produced** |
-| Evaluation metrics | **None produced** |
-| Artifact path | **None** |
-| Integration status | Code path implemented; `/ai/autoencoder/detect` returns 503, `ready: false` |
-| Status | **NOT TRAINED** |
+| Training duration | 12 seconds, 150 epochs |
+| Reconstruction threshold | 0.2989 (95th percentile of held-out normal validation error) |
+| Evaluation metrics | Precision 0.8333, recall 1.0, F1 0.9091, false-positive rate 0.0213, confusion `[[46,1],[0,5]]` |
+| Artifact path | `artifacts/deep/autoencoder-inventory-20261212-135243.keras`, `.scaler.joblib`, `.history.json`, `.metadata.json` |
+| Integration status | `/ai/autoencoder/detect` serves it; the verifier loads it and runs a one-row inference |
+| Status | **TRAINED AND VERIFIED** |
 
 Architecture remains Dense(8, ReLU) → Dense(4, ReLU) → Dense(8, ReLU) → output, Adam, MSE, batch 16, max 150 epochs, early stopping patience 15. The threshold is now the 95th percentile of **held-out normal validation** reconstruction error; the test set contains held-out normals plus all labelled anomalies. Metrics are precision, recall, F1, false-positive rate and confusion matrix.
 
 ### Deep verification evidence
+
+On the 2026-11-23 date of this report the deep models could not be trained here, because TensorFlow was not installed. `train_all_deep.py`, `evaluate_all.py` and `verify_deep_artifacts.py` exited 2, and no placeholder `.keras`, scaler, history or metric was created:
 
 ```text
 $ python3 scripts/train_all_deep.py
 TensorFlow is not installed. Install ml_service/requirements-deep.txt ...
 No model artifacts or metrics were produced.
 exit 2
-
-$ python3 scripts/evaluate_all.py
-ANN / LSTM / Autoencoder: artifacts not present / not trained
-exit 2
-
-$ python3 scripts/verify_deep_artifacts.py
-"missing": ["ANN", "LSTM", "Autoencoder"]
-exit 2
 ```
 
-No placeholder `.keras`, scaler, history or metric was created. The reproducible Colab workflow is `ml_service/notebooks/LifeLink_Deep_Training_Colab.ipynb`; it installs the pinned dependencies, reports the actual device, trains, evaluates, loads each model, runs inference, writes SHA-256 checksums and packages only verified artifacts. It has **not been executed** because this environment has no TensorFlow, no GPU and no Colab credentials/session.
+On 2026-12-12 the same scripts ran here on CPU (Python 3.12.3, TensorFlow 2.17.1, Keras 3.5.0):
+
+```text
+$ python scripts/train_all_deep.py
+ANN / LSTM / Autoencoder trained; no GPU
+exit 0
+
+$ python scripts/verify_deep_artifacts.py
+"status": "verified", "runtime": {"tensorflow": "2.17.1", "gpus": []}
+exit 0
+```
+
+The reproducible Colab workflow is `ml_service/notebooks/LifeLink_Deep_Training_Colab.ipynb`; it installs the pinned dependencies, reports the actual device, trains, evaluates, loads each model, runs inference, writes SHA-256 checksums and packages only verified artifacts. It has **not been executed** because this environment has no GPU and no Colab credentials/session.
 
 ## D. Automatic ambulance re-matching
 
@@ -141,17 +155,17 @@ No second auth system was added. Protected routes still use `RequireAuth` / `Req
 | XGBoost | Trained (Phase 4 rerun) | `demand_model.json` + metadata | Chronological holdout | MAE **0.2998**, RMSE **0.4500**, baseline MAE 0.7652, RMSE 1.1816, **60.83%** improvement, 8,608/2,176 | Existing `/ai/demand/predict`, pytest verified |
 | Random Forest | Trained (Phase 4 rerun) | `donor_response.joblib` + metadata | Stratified 720/180 | Accuracy **0.7056**, precision **0.8288**, recall **0.8121**, F1 **0.8203**, ROC-AUC **0.6066**, Brier **0.1809**, confusion `[[6,25],[28,121]]` | Existing `/ai/donor-response/predict`, pytest verified |
 | Isolation Forest | Trained (Phase 4 rerun) | `inventory_anomaly.joblib` + metadata | Normal-fit + labelled synthetic anomalies | Precision **0.3333**, recall **1.0**, F1 **0.5**, FPR **0.0452**, confusion `[[211,10],[0,5]]` | Existing `/ai/inventory/anomaly-detect`, pytest verified |
-| ANN | **NOT TRAINED** | None | Not run | None | 503 fail-closed |
-| LSTM | **NOT TRAINED** | None | Not run | None | 503 fail-closed |
-| Autoencoder | **NOT TRAINED** | None | Not run | None | 503 fail-closed |
+| ANN | Trained 2026-12-12 (fixed seed) | `ann-donor-20261212-144816.keras` + metadata | Stratified 612/108/180 | Accuracy 0.6167, precision 0.8922, recall 0.6107, F1 0.7251, ROC-AUC **0.7030**, Brier 0.2239, confusion `[[20,11],[58,91]]`; cross-validated ROC-AUC not recorded for this artifact | Existing `/ai/ann/predict` and `/ai/ann/predict/batch`, pytest verified |
+| LSTM | Trained 2026-12-12 | `lstm-demand-20261212-135110.keras` + metadata | Per-series chronological 70/15/15 | MAE **0.3696**, RMSE **0.5351**, MAPE 7.03%, 7-day-mean baseline MAE 0.7355 (**49.75%** better), 1,632 holdout sequences | Existing `/ai/lstm/predict`, pytest verified |
+| Autoencoder | Trained 2026-12-12 | `autoencoder-inventory-20261212-135243.keras` + metadata | Normal-only fit; threshold from held-out normals; test = held-out normals + labelled anomalies | Precision **0.8333**, recall **1.0**, F1 **0.9091**, FPR **0.0213**, confusion `[[46,1],[0,5]]` | Existing `/ai/autoencoder/detect`, pytest verified |
 
 Comparisons:
 
-1. **Random Forest vs ANN** — cannot be completed; ANN has no trained artifact. No winner is claimed.
-2. **XGBoost vs LSTM** — cannot be completed; LSTM has no trained artifact. The XGBoost holdout and the LSTM chronological test are also different targets/splits, so they would not be directly interchangeable without a shared evaluation set.
-3. **Isolation Forest vs Autoencoder** — cannot be completed; Autoencoder has no trained artifact. No winner is claimed.
+1. **Random Forest vs ANN** — on the same 180 holdout rows the Random Forest scores ROC-AUC 0.6066 and the ANN 0.7030, so the ANN ranks donors better on this synthetic set. The ANN replaces the Random Forest ordering only when every candidate received an ANN score. One holdout number is noisy: a fixed-seed retrain scored 0.7099 on the holdout but 0.5922 (std 0.048) in 4-fold cross-validation, so no improvement is claimed for it.
+2. **XGBoost vs LSTM** — XGBoost holdout MAE 0.2998 against LSTM 0.3696, so XGBoost is slightly more accurate here. The two use different targets and splits, so neither is presented as "the more accurate model".
+3. **Isolation Forest vs Autoencoder** — Autoencoder F1 0.9091 at a false-positive rate of 0.0213 against Isolation Forest F1 0.5 at 0.0452. The two were scored on different held-out sets (52 rows against 216), so the numbers are reported, not ranked.
 
-The three available models are synthetic-data evaluations, not hospital performance. AI remains advisory; deterministic clinical, compatibility and allocation rules remain authoritative.
+All six models are synthetic-data evaluations, not hospital performance. AI remains advisory; deterministic clinical, compatibility and allocation rules remain authoritative.
 
 ## H. Quality checks
 

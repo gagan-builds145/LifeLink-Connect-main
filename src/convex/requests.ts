@@ -7,6 +7,7 @@ import {
   audit,
   enforceRateLimit,
   getDonorProfile,
+  hasAnyRole,
   nextSequentialId,
   normalizeClientRef,
   normalizeEmail,
@@ -35,6 +36,7 @@ import { compatibility, isEmergency, locationRule, scoreMatch, stateOfCity, URGE
 import { evaluateStockLevel } from "./lib/stockWatch";
 import { requestCoverage, verifiedReceivedUnits } from "./lib/requestLifecycle";
 import { deliverInstitutionalRequestToBloodBanks } from "./lib/requestDelivery";
+import { queueNotification } from "./lib/messaging";
 
 const MAX_DOC_BYTES = 5 * 1024 * 1024;
 const ALLOWED_DOC_TYPES = ["application/pdf", "image/jpeg", "image/png"];
@@ -201,7 +203,11 @@ async function notifyCompatibleDonors(
         : request.status === "under_verification"
           ? "A request under review"
           : "A verified";
-    await notifyUser(ctx, donor.userId, {
+    // In-app notice plus an email, so the donor learns about the request
+    // without opening LifeLink. Only donors in the request city (or in the same
+    // state for an emergency) reach this point.
+    await queueNotification(ctx, {
+      userId: donor.userId,
       title: location.sameCity
         ? `Donor match near ${request.city}`
         : `Emergency donor match · ${area}`,
@@ -209,6 +215,11 @@ async function notifyCompatibleDonors(
       kind: "match",
       requestId: request._id,
       link: "/donor/dashboard",
+      dedupeKey: `request-donor:${request._id}:${donor._id}`,
+      emailSubject: location.sameCity
+        ? `${request.bloodGroup} blood needed in ${request.city}`
+        : `Emergency: ${request.bloodGroup} blood needed in ${request.city}`,
+      emailTemplate: "request",
     });
     notified += 1;
   }
@@ -627,8 +638,7 @@ export const getDetail = query({
       const profile = await ctx.db.get(offer.donorProfileId);
       const donorUser = await ctx.db.get(offer.donorUserId);
       const canShare =
-        profile?.shareContact === true &&
-        ["red_cross", "admin"].includes(roleOf(user));
+        profile?.shareContact === true && hasAnyRole(user, ["red_cross", "admin"]);
       offerRows.push({
         _id: offer._id,
         status: offer.status,

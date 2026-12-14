@@ -58,6 +58,8 @@ export const ROLES = {
   /** A single blood bank facility. Inventory, confirmation, ambulance. */
   BLOOD_BANK: "blood_bank",
   HOSPITAL: "hospital",
+  /** Added by a hospital only. Never offered at sign-up. */
+  DOCTOR: "doctor",
   GUARDIAN: "guardian",
   DRONE_OPS: "drone_ops",
   USER: "user",
@@ -1099,6 +1101,16 @@ const schema = defineSchema(
       trainedAt: v.number(),
       approvedByUserId: v.optional(v.id("users")),
       approvedAt: v.optional(v.number()),
+      /** Stated purpose so an artifact is never mistaken for a clinical decider. */
+      purpose: v.optional(v.string()),
+      /** `verified` requires an artifact checksum and stored evaluation metrics. */
+      validationStatus: v.optional(
+        v.union(v.literal("verified"), v.literal("unverified")),
+      ),
+      /** Only an administrator sets `deployed` after live inference is proven. */
+      deploymentStatus: v.optional(
+        v.union(v.literal("not_deployed"), v.literal("deployed")),
+      ),
       createdAt: v.number(),
     })
       .index("by_kind", ["modelKind", "status"])
@@ -1212,6 +1224,16 @@ const schema = defineSchema(
       recipient: v.string(),
       subject: v.string(),
       body: v.string(),
+      /** Which animated header this email uses. Absent means the default. */
+      emailTemplate: v.optional(
+        v.union(
+          v.literal("signin"),
+          v.literal("invitation"),
+          v.literal("appointment"),
+          v.literal("request"),
+          v.literal("camp"),
+        ),
+      ),
       idempotencyKey: v.string(),
       status: notificationJobStatusValidator,
       attempts: v.number(),
@@ -1412,6 +1434,106 @@ const schema = defineSchema(
       longitude: v.optional(v.number()),
       createdAt: v.number(),
     }).index("by_booking", ["bookingId"]),
+
+    /** A pharmacy account that can read medicine receipts by donor ID. */
+    pharmacyProfiles: defineTable({
+      userId: v.id("users"),
+      name: v.string(),
+      licenceNumber: v.string(),
+      phone: v.string(),
+      city: v.string(),
+      address: v.string(),
+      createdAt: v.number(),
+      updatedAt: v.number(),
+    }).index("by_user", ["userId"]),
+
+    /**
+     * One row per doctor per hospital. A hospital adds a doctor by email and
+     * donor ID; the hospital creates the doctor ID from its own name.
+     *
+     * A doctor who works at more than one hospital has one row for each, and
+     * `active` marks the hospital the doctor is currently working in.
+     */
+    doctorProfiles: defineTable({
+      userId: v.id("users"),
+      /** e.g. APO-DOC-0001. The first three letters come from the hospital. */
+      doctorId: v.string(),
+      hospitalOrgId: v.id("organizations"),
+      hospitalName: v.string(),
+      /** The doctor's own donor LifeLink ID, given by the hospital. */
+      donorId: v.string(),
+      fullName: v.string(),
+      email: v.string(),
+      active: v.boolean(),
+      createdAt: v.number(),
+    })
+      .index("by_user", ["userId"])
+      .index("by_doctor_id", ["doctorId"])
+      .index("by_hospital", ["hospitalOrgId"]),
+
+    /**
+     * Medicine receipt written by a hospital doctor for one donor. The pharmacy
+     * finds it by the donor's LifeLink ID; nothing else about the donor is
+     * stored or shown here.
+     */
+    medicineReceipts: defineTable({
+      donorId: v.string(),
+      hospitalOrgId: v.id("organizations"),
+      issuedByUserId: v.id("users"),
+      /** Doctor ID of the issuing doctor, when one was selected. */
+      doctorId: v.optional(v.string()),
+      doctorName: v.string(),
+      items: v.array(
+        v.object({
+          name: v.string(),
+          dose: v.string(),
+          quantity: v.string(),
+          instructions: v.optional(v.string()),
+        }),
+      ),
+      createdAt: v.number(),
+    })
+      .index("by_donor_id", ["donorId"])
+      .index("by_doctor_id", ["doctorId"]),
+
+    /** Hospital-set daily doctor-appointment tokens and attend requirements. */
+    hospitalTokenSettings: defineTable({
+      organizationId: v.id("organizations"),
+      /** Total appointment tokens the hospital takes in one day. */
+      tokensPerDay: v.number(),
+      /** Queue start time, HH:MM in IST. Defaults to 09:00. */
+      startTime: v.optional(v.string()),
+      /** What the donor must bring or do at the hospital. */
+      requirements: v.string(),
+      updatedByUserId: v.optional(v.id("users")),
+      updatedAt: v.number(),
+    }).index("by_organization", ["organizationId"]),
+
+    /** One donor appointment at a hospital, with its queue token number. */
+    hospitalAppointments: defineTable({
+      organizationId: v.id("organizations"),
+      userId: v.id("users"),
+      donorProfileId: v.optional(v.id("donorProfiles")),
+      /** Local day the token is for, YYYY-MM-DD. */
+      date: v.string(),
+      /** Queue position for that day, starting at 1. */
+      tokenNumber: v.number(),
+      status: v.union(v.literal("booked"), v.literal("cancelled")),
+      /** Requirements shown to the donor when they booked. */
+      requirements: v.string(),
+      /** When hospital staff entered this donor ID at the desk. */
+      servedAt: v.optional(v.number()),
+      /**
+       * Travel distance in km, worked out once at booking time from the donor's
+       * browser location or, failing that, the donor's city. The exact
+       * coordinates are never stored.
+       */
+      distanceKm: v.optional(v.number()),
+      createdAt: v.number(),
+      updatedAt: v.number(),
+    })
+      .index("by_organization_date", ["organizationId", "date"])
+      .index("by_user", ["userId"]),
 
     counters: defineTable({
       key: v.string(),

@@ -512,3 +512,68 @@ describe("medical records: a missing consent is a state, not a crash", () => {
     expect(shared.records.map((r) => r._id)).toEqual([result.documentId]);
   });
 });
+
+describe("medical records: expired consent prevents access", () => {
+  test("an expired consent blocks download, hides the record and preserves it", async () => {
+    const t = convexTest(schema, modules);
+    const donorUserId = await seedDonor(t);
+    const uploader = await seedActor(t, {
+      role: "hospital",
+      orgType: "hospital",
+      orgStatus: "verified",
+    });
+    const viewer = await seedActor(t, {
+      role: "hospital",
+      orgType: "hospital",
+      orgStatus: "verified",
+    });
+
+    const { result } = await uploadAs(t, uploader.userId);
+    await t.run(async (ctx) => {
+      await ctx.db.patch(result.documentId, {
+        scanStatus: "clean",
+        scannedAt: Date.now(),
+      });
+    });
+
+    const asDonor = t.withIdentity({ subject: String(donorUserId) });
+    await asDonor.mutation(api.medicalRecords.grantHospitalMedicalConsent, {
+      hospitalOrgId: viewer.organizationId!,
+      scope: "all_records",
+      expiresInDays: 30,
+    });
+
+    // Move the consent expiry into the past to simulate expiry.
+    await t.run(async (ctx) => {
+      const consent = await ctx.db
+        .query("donorMedicalConsents")
+        .withIndex("by_donor", (q) => q.eq("donorUserId", donorUserId))
+        .filter((q) => q.eq(q.field("hospitalOrgId"), viewer.organizationId!))
+        .first();
+      if (!consent) throw new Error("consent not found");
+      await ctx.db.patch(consent._id, { expiresAt: Date.now() - 1000 });
+    });
+
+    const asViewer = t.withIdentity({ subject: String(viewer.userId) });
+
+    // No downloadable URL or content is returned.
+    await expect(
+      asViewer.mutation(api.medicalRecords.getMedicalRecordUrl, {
+        documentId: result.documentId,
+      }),
+    ).rejects.toThrow(/expired or been revoked/i);
+
+    // The record is hidden from the viewer and consent is reported expired.
+    const listing = await asViewer.query(
+      api.medicalRecords.donorMedicalRecordsForHospital,
+      { lifeLinkId: "LL-D-7001" },
+    );
+    expect(listing.consentGranted).toBe(false);
+    expect(listing.records).toHaveLength(0);
+
+    // The record itself remains preserved.
+    const row = await t.run((ctx) => ctx.db.get(result.documentId));
+    expect(row).not.toBeNull();
+    expect(row?.scanStatus).toBe("clean");
+  });
+});

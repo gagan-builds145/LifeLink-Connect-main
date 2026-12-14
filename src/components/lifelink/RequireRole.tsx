@@ -1,6 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/use-auth";
-import { dashboardPathForRole, ROLE_LABELS, type AppRole } from "@/lib/roles";
+import { dashboardPathForRole, grantedRolesOf, ROLE_LABELS, type AppRole } from "@/lib/roles";
 import { Loader2, ShieldAlert } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
@@ -25,9 +25,7 @@ export function RequireRole({
   const role = (user?.role ?? "user") as AppRole;
   // An account may hold more than one role (for example Donor + Guardian).
   // The backend grants these server-side; the UI only reflects them.
-  const granted = Array.from(
-    new Set<AppRole>([role, ...(((user as { roles?: AppRole[] } | null)?.roles ?? []) as AppRole[])]),
-  );
+  const granted = grantedRolesOf(user);
   if (!roles.some((allowed) => granted.includes(allowed))) {
     return (
       <div className="flex min-h-[60vh] items-center justify-center p-6">

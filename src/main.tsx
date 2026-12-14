@@ -19,13 +19,15 @@ const Landing = lazy(() => import("./pages/Landing.tsx"));
 const AuthPage = lazy(() => import("./pages/Auth.tsx"));
 const ForgotPassword = lazy(() => import("./pages/ForgotPassword.tsx"));
 const SignupRole = lazy(() => import("./pages/SignupRole.tsx"));
-const SignupCommunity = lazy(() => import("./pages/signup/SignupCommunity.tsx"));
 const SignupDonor = lazy(() => import("./pages/signup/SignupDonor.tsx"));
 const SignupRequestor = lazy(() => import("./pages/signup/SignupRequestor.tsx"));
 const SignupRedCross = lazy(() => import("./pages/signup/SignupRedCross.tsx"));
 const SignupHospital = lazy(() => import("./pages/signup/SignupHospital.tsx"));
 const SignupGuardian = lazy(() => import("./pages/signup/SignupGuardian.tsx"));
 const GuardianDashboard = lazy(() => import("./pages/GuardianDashboard.tsx"));
+const SignupPharmacy = lazy(() => import("./pages/signup/SignupPharmacy.tsx"));
+const PharmacyDashboard = lazy(() => import("./pages/PharmacyDashboard.tsx"));
+const DoctorDashboard = lazy(() => import("./pages/DoctorDashboard.tsx"));
 const GuardianOnboarding = lazy(() => import("./pages/GuardianOnboarding.tsx"));
 const AmbulanceBooking = lazy(() => import("./pages/AmbulanceBooking.tsx"));
 const DashboardRedirect = lazy(() => import("./pages/DashboardRedirect.tsx"));
@@ -73,12 +75,13 @@ function WorkspaceBoundary({
 }
 
 /**
- * The public homepage is signed-out only.
+ * Root is the public landing page for visitors without a workspace.
  *
- * While Convex Auth restores the session, render the loading screen — never
- * the landing page, so an authenticated user does not see a flash of public
- * content before being redirected. Signed-in accounts with a finished role go
- * to their role-specific dashboard; an unfinished account goes to role setup.
+ * While Convex Auth restores the session, render the loading screen — never the
+ * landing page, so an authenticated user does not see a flash of public content
+ * before being redirected. An account with a dashboard role goes straight to it;
+ * everyone else, including a sign-up that has not chosen a role yet, sees the
+ * public page.
  */
 function HomeRoute() {
   const { isLoading, isAuthenticated, user } = useAuth();
@@ -91,8 +94,8 @@ function HomeRoute() {
     authInProgress: isAuthInProgress(),
     landingIntent: readLandingIntent(location.state),
   });
-  // The public landing page is for signed-out visitors only: a signed-in
-  // visitor is always sent to their own workspace, even via the app icon.
+  // An account with a workspace is sent to it; everyone else — signed out,
+  // guest, or signed in with role setup unfinished — sees the public page.
   if (decision.type === "loading") return <RouteLoading />;
   if (decision.type === "landing") return <Landing />;
   return <Navigate to={decision.to} replace />;
@@ -317,7 +320,8 @@ createRoot(document.getElementById("root")!).render(
               <Route path="/login" element={<AuthPage redirectAfterAuth="/dashboard" />} />
               <Route path="/forgot-password" element={<ForgotPassword />} />
               <Route path="/signup" element={<SignupRole />} />
-              <Route path="/signup/community" element={<SignupCommunity />} />
+              {/* The donor role goes straight to its profile form. */}
+              <Route path="/signup/community" element={<Navigate to="/signup/donor" replace />} />
               <Route path="/signup/donor" element={<SignupDonor />} />
               <Route path="/signup/requestor" element={<SignupRequestor />} />
               <Route path="/signup/red-cross" element={<SignupRedCross />} />
@@ -520,6 +524,38 @@ createRoot(document.getElementById("root")!).render(
               />
 
               <Route path="/signup/guardian" element={<SignupGuardian />} />
+              <Route path="/signup/pharmacy" element={<SignupPharmacy />} />
+              <Route
+                path="/pharmacy/dashboard"
+                element={
+                  <RequireAuth
+                    redirectImmediately
+                    title="Pharmacy sign-in required"
+                    description="A pharmacy account can open the medicine receipt a hospital doctor sent, by donor ID."
+                  >
+                    <RequireRole roles={["pharmacy"]}>
+                      <PharmacyDashboard />
+                    </RequireRole>
+                  </RequireAuth>
+                }
+              />
+
+              <Route
+                path="/doctor/dashboard"
+                element={
+                  <RequireAuth
+                    redirectImmediately
+                    title="Doctor sign-in required"
+                    description="A hospital adds a doctor by email and donor ID. Only an added doctor can open this workspace."
+                  >
+                    <RequireRole roles={["doctor"]}>
+                      <WorkspaceBoundary label="Doctor workspace">
+                        <DoctorDashboard />
+                      </WorkspaceBoundary>
+                    </RequireRole>
+                  </RequireAuth>
+                }
+              />
 
               {/* Protected records */}
               <Route

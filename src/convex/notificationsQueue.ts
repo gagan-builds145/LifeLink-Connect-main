@@ -1,6 +1,8 @@
 import { internalAction, internalMutation, internalQuery } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { v } from "convex/values";
+import { buildNotificationEmailHtml } from "./lib/notificationEmail";
+import { DEFAULT_ASSET_BASE_URL, type EmailTemplate } from "./lib/emailShell";
 
 const BATCH = 20;
 const MAX_ATTEMPTS = 3;
@@ -52,42 +54,121 @@ type SendResult = {
   providerMessageId?: string;
 };
 
-async function sendEmail(job: { recipient: string; subject: string; body: string }): Promise<SendResult> {
-  const apiKey = process.env.RESEND_API_KEY;
-  const from = process.env.RESEND_FROM_EMAIL;
-  if (!apiKey || !from) {
+/** Splits "LifeLink <alerts@example.org>" into the address and the display
+ * name. Brevo wants them as separate fields; Resend accepts the whole string. */
+function splitFromAddress(from: string): { email: string; name: string } {
+  const match = /^\s*(.*?)\s*<([^>]+)>\s*$/.exec(from);
+  if (!match) return { email: from.trim(), name: "LifeLink" };
+  const name = match[1].trim() || "LifeLink";
+  return { email: match[2].trim(), name };
+}
+
+/** Shared header, with the animation that belongs to this kind of email. */
+function emailHtml(subject: string, body: string, template?: EmailTemplate): string {
+  const assetBase = process.env.EMAIL_ASSET_BASE_URL || DEFAULT_ASSET_BASE_URL;
+  return buildNotificationEmailHtml({ subject, body, template, assetBase });
+}
+
+type EmailJob = {
+  recipient: string;
+  subject: string;
+  body: string;
+  emailTemplate?: string;
+};
+
+async function sendViaBrevo(
+  apiKey: string,
+  from: string,
+  job: EmailJob,
+): Promise<string | undefined> {
+  const sender = splitFromAddress(from);
+  const response = await fetch("https://api.brevo.com/v3/smtp/email", {
+    method: "POST",
+    headers: {
+      "api-key": apiKey,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      sender,
+      to: [{ email: job.recipient }],
+      subject: job.subject,
+      textContent: job.body,
+      htmlContent: emailHtml(job.subject, job.body, job.emailTemplate as EmailTemplate | undefined),
+    }),
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!response.ok) {
+    throw new Error(`Email provider returned HTTP ${response.status}.`);
+  }
+  const payload = (await response.json().catch(() => null)) as { messageId?: string } | null;
+  return payload?.messageId;
+}
+
+async function sendViaResend(
+  apiKey: string,
+  from: string,
+  job: EmailJob,
+): Promise<string | undefined> {
+  const response = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      from,
+      to: [job.recipient],
+      subject: job.subject,
+      text: job.body,
+      html: emailHtml(job.subject, job.body, job.emailTemplate as EmailTemplate | undefined),
+    }),
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!response.ok) {
+    throw new Error(`Email provider returned HTTP ${response.status}.`);
+  }
+  const payload = (await response.json().catch(() => null)) as { id?: string } | null;
+  return payload?.id;
+}
+
+/**
+ * Sends one queued email. Brevo goes first when configured, because it is the
+ * verified sender; Resend stays as the fallback. When neither provider is
+ * configured the job is recorded as skipped with the exact env vars needed, so
+ * the UI never claims a message was delivered.
+ */
+async function sendEmail(job: EmailJob): Promise<SendResult> {
+  const senders: Array<{ provider: "brevo" | "resend"; apiKey: string; from: string }> = [];
+  const brevoKey = process.env.BREVO_API_KEY;
+  const brevoFrom = process.env.BREVO_FROM_EMAIL;
+  if (brevoKey && brevoFrom) {
+    senders.push({ provider: "brevo", apiKey: brevoKey, from: brevoFrom });
+  }
+  const resendKey = process.env.RESEND_API_KEY;
+  const resendFrom = process.env.RESEND_FROM_EMAIL;
+  if (resendKey && resendFrom) {
+    senders.push({ provider: "resend", apiKey: resendKey, from: resendFrom });
+  }
+  if (senders.length === 0) {
     return {
       status: "skipped_no_provider",
       error:
-        "Email provider not configured. Add RESEND_API_KEY and RESEND_FROM_EMAIL in Keys/API keys to deliver this message.",
+        "Email provider not configured. Add BREVO_API_KEY and BREVO_FROM_EMAIL, or RESEND_API_KEY and RESEND_FROM_EMAIL, to deliver this message.",
     };
   }
-  try {
-    const response = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        from,
-        to: [job.recipient],
-        subject: job.subject,
-        text: job.body,
-      }),
-      signal: AbortSignal.timeout(15_000),
-    });
-    if (!response.ok) {
-      return { status: "failed", error: `Email provider returned HTTP ${response.status}.` };
+  let lastError: string | undefined;
+  for (const sender of senders) {
+    try {
+      const providerMessageId =
+        sender.provider === "brevo"
+          ? await sendViaBrevo(sender.apiKey, sender.from, job)
+          : await sendViaResend(sender.apiKey, sender.from, job);
+      return { status: "sent", providerMessageId };
+    } catch (error) {
+      lastError = error instanceof Error ? error.message : "Email delivery failed.";
     }
-    const payload = (await response.json().catch(() => null)) as { id?: string } | null;
-    return { status: "sent", providerMessageId: payload?.id };
-  } catch (error) {
-    return {
-      status: "failed",
-      error: error instanceof Error ? error.message : "Email delivery failed.",
-    };
   }
+  return { status: "failed", error: lastError ?? "Email delivery failed." };
 }
 
 async function sendSms(job: { recipient: string; body: string }): Promise<SendResult> {

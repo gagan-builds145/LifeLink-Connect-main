@@ -440,6 +440,7 @@ export const commitDonorEscalation = internalMutation({
         requestId: args.requestId,
         dedupeKey: `donor-invite:${entry.idempotencyKey}`,
         emailSubject: `Donation invitation near ${args.prepared.organizationCity}`,
+        emailTemplate: "invitation",
       });
       invited += 1;
     }

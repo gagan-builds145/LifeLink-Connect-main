@@ -109,3 +109,68 @@ export const scanDocument = action({
     }
   },
 });
+
+/** Read-only scanner availability check for administrative dashboards.
+ *
+ * A scanner is reported as available only after a successful health check.
+ * Missing configuration or any failed/unreachable health check reports
+ * unavailable so the UI never represents an unverified scanner as operational.
+ */
+export const scannerStatus = action({
+  args: {},
+  handler: async () => {
+    const scannerUrl = process.env.MALWARE_SCANNER_URL;
+    const token = process.env.MALWARE_SCANNER_TOKEN;
+    if (!scannerUrl || !token) {
+      return {
+        configured: false,
+        reachable: false,
+        ready: false,
+        status: "unavailable",
+        message: "Malware scanner is not configured; uploads remain quarantined.",
+      };
+    }
+    try {
+      const response = await fetch(`${scannerUrl.replace(/\/+$/, "")}/health`, {
+        method: "GET",
+        signal: AbortSignal.timeout(5_000),
+      });
+      if (!response.ok) {
+        return {
+          configured: true,
+          reachable: false,
+          ready: false,
+          status: "unavailable",
+          message: `Malware scanner health check failed (HTTP ${response.status}); uploads remain quarantined.`,
+        };
+      }
+      const payload = (await response.json()) as {
+        ready?: boolean;
+        clamav?: { definitionsAvailable?: boolean };
+      };
+      const definitionsAvailable =
+        payload.clamav?.definitionsAvailable !== false;
+      const ready = payload.ready === true && definitionsAvailable;
+      return {
+        configured: true,
+        reachable: true,
+        ready,
+        status: ready ? "available" : "unavailable",
+        message: ready
+          ? "Malware scanner health check succeeded."
+          : "Malware scanner is not ready; uploads remain quarantined.",
+      };
+    } catch (error) {
+      return {
+        configured: true,
+        reachable: false,
+        ready: false,
+        status: "unavailable",
+        message:
+          error instanceof Error
+            ? `Malware scanner unreachable: ${error.message}; uploads remain quarantined.`
+            : "Malware scanner unreachable; uploads remain quarantined.",
+      };
+    }
+  },
+});

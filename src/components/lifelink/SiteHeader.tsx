@@ -30,10 +30,11 @@ export function SiteHeader() {
   const closeMenu = () => setOpen(false);
 
   const role = (user?.role ?? undefined) as AppRole | undefined;
-  // A signed-in session without a finished role still has no dashboard, so it
-  // must keep the signed-out actions instead of a Dashboard button that loops
-  // back to the role picker.
-  const signedInWithWorkspace = isAuthenticated && hasDashboardRole(role);
+  // A legacy guest identity is not an account, so it keeps the signed-out
+  // actions. An account without a dashboard role has no workspace yet and gets
+  // the role setup it still needs instead of "Sign In".
+  const account = isAuthenticated && user?.isAnonymous !== true;
+  const hasWorkspace = account && hasDashboardRole(role);
 
   return (
     <header
@@ -60,7 +61,7 @@ export function SiteHeader() {
         </nav>
 
         <div className="hidden items-center gap-2 sm:flex">
-          {signedInWithWorkspace ? (
+          {hasWorkspace ? (
             <>
               <div className="mr-1 hidden flex-col items-end leading-tight md:flex">
                 <span className="max-w-[150px] truncate text-[12px] font-semibold">
@@ -77,6 +78,13 @@ export function SiteHeader() {
                 </Link>
               </Button>
             </>
+          ) : account ? (
+            <Button asChild size="sm" className="gap-1.5 text-[13px]">
+              <Link to="/signup">
+                Finish setup
+                <ArrowUpRight className="size-3.5" />
+              </Link>
+            </Button>
           ) : (
             <>
               <Button asChild variant="ghost" size="sm" className="text-[13px]">
@@ -118,9 +126,13 @@ export function SiteHeader() {
             ))}
           </nav>
           <div className="mt-4 grid gap-2 border-t border-border pt-4">
-            {signedInWithWorkspace ? (
+            {hasWorkspace ? (
               <Button asChild className="w-full">
                 <Link to={dashboardPathForRole(role)} onClick={closeMenu}>Open dashboard</Link>
+              </Button>
+            ) : account ? (
+              <Button asChild className="w-full">
+                <Link to="/signup" onClick={closeMenu}>Finish setup</Link>
               </Button>
             ) : (
               <>

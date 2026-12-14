@@ -1,0 +1,36 @@
+# Render Blueprint for the LifeLink ML service.
+#
+# Render looks for render.yaml at the repository root. Either copy this file
+# there, or create the service in the Render dashboard with the same values
+# (New → Web Service → Deploy an existing image or repo → Docker → root
+# directory `ml_service`).
+#
+# Memory matters: TensorFlow 2.17 loads ~700 MB RSS at idle and needs headroom
+# while deserializing the three Keras artifacts. The 512 MB Starter instance is
+# NOT sufficient; `standard` (2 GB) is the smallest plan that runs all six
+# models. Confirm with `docker stats` locally before choosing.
+services:
+  - type: web
+    name: lifelink-ml
+    runtime: docker
+    plan: standard
+    region: oregon
+    rootDir: ml_service
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /livez
+    autoDeploy: false
+    envVars:
+      - key: ML_REQUIRE_AUTH
+        value: "true"
+      # Set the value in the Render dashboard. It must equal the Convex
+      # deployment's ML_SERVICE_TOKEN; never commit it.
+      - key: ML_SERVICE_TOKEN
+        sync: false
+      - key: ML_RATE_LIMIT_PER_MINUTE
+        value: "120"
+      - key: ML_REQUEST_TIMEOUT_SECONDS
+        value: "20"
+      - key: TF_CPP_MIN_LOG_LEVEL
+        value: "2"
+      - key: PYTHONUNBUFFERED
+        value: "1"

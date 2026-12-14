@@ -16,6 +16,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { useAuth } from "@/hooks/use-auth";
+import { dashboardPathForRole, hasDashboardRole } from "@/lib/roles";
 import { BLOOD_GROUPS, CITIES, COMPONENTS, COMPONENT_LABELS, MATCHING_DISCLAIMER, type Component } from "@/lib/blood";
 import { cn } from "@/lib/utils";
 import { useMutation, useQuery } from "convex/react";
@@ -437,8 +439,18 @@ function ContactForm() {
 
 export default function Landing() {
   const stats = useQuery(api.stats.publicOverview);
+  const { isAuthenticated, user } = useAuth();
   const location = useLocation();
   const reduce = useReducedMotion();
+
+  // The app icon can bring a signed-in visitor here, so the account state decides
+  // the primary action instead of always offering a new sign-up.
+  const account = isAuthenticated && user?.isAnonymous !== true;
+  const workspacePath = account && hasDashboardRole(user?.role)
+    ? dashboardPathForRole(user?.role)
+    : null;
+  const nextStep = workspacePath ?? "/signup";
+  const nextStepLabel = workspacePath ? "Open my dashboard" : account ? "Finish setup" : null;
 
   useEffect(() => {
     if (!location.hash) return;
@@ -475,24 +487,25 @@ export default function Landing() {
                   <span className="absolute inline-flex size-full rounded-full bg-primary/50" />
                   <span className="relative inline-flex size-1.5 rounded-full bg-primary" />
                 </span>
-                Healthcare coordination platform
+                One verified healthcare network
               </span>
 
               <h1 className="mt-5 max-w-[640px] text-balance font-display text-[38px] font-extrabold leading-[1.03] tracking-[-0.045em] sm:text-[52px] lg:text-[58px]">
-                Connecting lives.
-                <span className="block text-foreground/85">Coordinating care.</span>
-                <span className="text-gradient-medical block">Saving time.</span>
+                Blood, records and
+                <span className="block text-foreground/85">emergency transport,</span>
+                <span className="text-gradient-medical block">in one place.</span>
               </h1>
 
               <p className="mt-5 max-w-xl text-pretty text-[14.5px] leading-7 text-muted-foreground">
-                LifeLink Connect brings donors, hospitals, blood banks and emergency
-                ambulance providers together through one coordinated healthcare network.
+                LifeLink connects donors, hospitals, blood banks and ambulance providers
+                through one coordinated network. Every record, request and handoff stays
+                visible to the people allowed to act on it.
               </p>
 
               <div className="mt-7 flex flex-wrap gap-2.5">
                 <Button asChild size="lg" className="h-11 gap-2 px-5">
-                  <Link to="/signup">
-                    Get Started
+                  <Link to={nextStep}>
+                    {nextStepLabel ?? "Get Started"}
                     <ArrowRight className="size-4" />
                   </Link>
                 </Button>
@@ -501,11 +514,33 @@ export default function Landing() {
                 </Button>
               </div>
 
-              <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2 text-[12px] text-muted-foreground">
-                <Link to="/login" className="inline-flex items-center gap-1 font-semibold text-foreground hover:text-primary">
-                  Sign in <ArrowRight className="size-3.5" />
-                </Link>
-                <span className="text-border">|</span>
+              {account && !workspacePath && (
+                <p className="mt-3 max-w-xl text-[12.5px] leading-6 text-muted-foreground">
+                  You're signed in. Choose a role to finish setting up your workspace.
+                </p>
+              )}
+
+              <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2 text-[11px] font-medium text-muted-foreground">
+                <span className="inline-flex items-center gap-1.5">
+                  <ShieldCheck className="size-3.5 text-teal-600" /> Role-scoped access
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <BadgeCheck className="size-3.5 text-teal-600" /> Verified organizations
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <Lock className="size-3.5 text-teal-600" /> Audit logged
+                </span>
+              </div>
+
+              <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-[12px] text-muted-foreground">
+                {!account && (
+                  <>
+                    <Link to="/login" className="inline-flex items-center gap-1 font-semibold text-foreground hover:text-primary">
+                      Sign in <ArrowRight className="size-3.5" />
+                    </Link>
+                    <span className="text-border">|</span>
+                  </>
+                )}
                 <Link to="/blood-search" className="inline-flex items-center gap-1 hover:text-primary">
                   <Search className="size-3.5" /> Check reported availability
                 </Link>
@@ -520,9 +555,33 @@ export default function Landing() {
               initial={reduce ? false : { opacity: 0, scale: 0.97 }}
               animate={{ opacity: 1, scale: 1 }}
               transition={{ duration: 0.7, delay: 0.1 }}
+              className="space-y-3"
             >
               <EcosystemScene />
+              <AvailabilitySearch />
             </motion.div>
+          </div>
+        </section>
+
+        {/* TRUST STRIP */}
+        <section className="border-b border-border bg-card/60">
+          <div className="mx-auto grid w-full max-w-7xl gap-3 px-4 py-5 sm:grid-cols-2 sm:px-6 lg:grid-cols-4 lg:px-8">
+            {statCards.map((item) => (
+              <div
+                key={item.label}
+                className="flex items-center gap-3 rounded-2xl border border-border bg-background/70 px-3.5 py-3"
+              >
+                <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/8 text-primary">
+                  <item.icon className="size-4" />
+                </span>
+                <div>
+                  <p className="font-display text-[20px] font-extrabold leading-none">{item.value}</p>
+                  <p className="mt-1 text-[9.5px] font-medium uppercase leading-4 tracking-[0.1em] text-muted-foreground">
+                    {item.label}
+                  </p>
+                </div>
+              </div>
+            ))}
           </div>
         </section>
 
@@ -759,19 +818,7 @@ export default function Landing() {
                   description="LifeLink is a coordination layer over real organizations: hospitals, blood banks and approved ambulance providers. The figures below come from the shared database and are never padded."
                 />
 
-                <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
-                  {statCards.map((item) => (
-                    <div key={item.label} className="rounded-2xl border border-border bg-card p-3.5">
-                      <item.icon className="size-4 text-primary" />
-                      <p className="mt-2.5 font-display text-[22px] font-extrabold leading-none">{item.value}</p>
-                      <p className="mt-1.5 text-[9.5px] font-medium uppercase leading-4 tracking-[0.1em] text-muted-foreground">
-                        {item.label}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-
-                <p className="mt-3 flex flex-wrap items-center gap-2 text-[10px] text-muted-foreground">
+                <p className="mt-4 flex flex-wrap items-center gap-2 text-[10px] text-muted-foreground">
                   <ShieldCheck className="size-3 text-teal-600" />
                   Source: LifeLink shared database
                   {stats ? ` · read ${new Date(stats.generatedAt).toLocaleString()}` : " · loading"}
@@ -782,9 +829,6 @@ export default function Landing() {
                   )}
                 </p>
 
-                <div className="mt-5">
-                  <AvailabilitySearch />
-                </div>
               </motion.div>
 
               <motion.div {...fadeUp}>
@@ -926,13 +970,15 @@ export default function Landing() {
               </p>
               <div className="mt-7 flex flex-wrap justify-center gap-2.5">
                 <Button asChild size="lg" className="h-11 gap-2 px-5">
-                  <Link to="/signup">
-                    Join LifeLink <ArrowRight className="size-4" />
+                  <Link to={nextStep}>
+                    {nextStepLabel ?? "Join LifeLink"} <ArrowRight className="size-4" />
                   </Link>
                 </Button>
-                <Button asChild size="lg" variant="outline" className="h-11 gap-2 border-white/20 bg-white/5 px-5 text-white hover:bg-white/10 hover:text-white">
-                  <Link to="/login">Sign In</Link>
-                </Button>
+                {!account && (
+                  <Button asChild size="lg" variant="outline" className="h-11 gap-2 border-white/20 bg-white/5 px-5 text-white hover:bg-white/10 hover:text-white">
+                    <Link to="/login">Sign In</Link>
+                  </Button>
+                )}
               </div>
               <p className="mt-5 flex flex-wrap items-center justify-center gap-2 text-[10.5px] text-white/40">
                 <Stethoscope className="size-3 text-primary" />

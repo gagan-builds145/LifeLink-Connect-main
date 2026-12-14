@@ -13,6 +13,7 @@ import {
 } from "./lib/helpers";
 import { campStatusValidator, componentValidator } from "./validators";
 import { daysSince } from "../lib/blood";
+import { queueNotification } from "./lib/messaging";
 
 const todayIso = () => new Date().toISOString().slice(0, 10);
 
@@ -113,12 +114,13 @@ export const createCamp = mutation({
       throw new Error("Start and end times must use HH:MM.");
     }
     const now = Date.now();
+    const campCity = requireText(args.city, "City", 2, 80);
     const campId = await ctx.db.insert("bloodCamps", {
       organizationId: org._id,
       title: requireText(args.title, "Camp title", 3, 140),
       description: requireText(args.description, "Description", 10, 600),
       venue: requireText(args.venue, "Venue", 3, 200),
-      city: requireText(args.city, "City", 2, 80),
+      city: campCity,
       date: date.toISOString().slice(0, 10),
       startTime: args.startTime,
       endTime: args.endTime,
@@ -128,6 +130,30 @@ export const createCamp = mutation({
       createdAt: now,
       updatedAt: now,
     });
+    // Announce the camp by email to donors registered in the camp's own city.
+    // The camp location is what counts here, never the donor's live location.
+    const city = campCity;
+    const donors = await ctx.db
+      .query("donorProfiles")
+      .withIndex("by_city_blood", (q) => q.eq("city", city))
+      .collect();
+    let announced = 0;
+    for (const donor of donors) {
+      if (donor.available !== true) continue;
+      if (announced >= 100) break;
+      await queueNotification(ctx, {
+        userId: donor.userId,
+        title: `Donation camp in ${city}`,
+        body: `${args.title} on ${args.date}, ${args.startTime}–${args.endTime} at ${args.venue}, ${city}. Register from LifeLink to hold your place. Final eligibility is checked on site.`,
+        kind: "camp",
+        dedupeKey: `camp-announce:${campId}:${donor._id}`,
+        link: "/donation-camps",
+        emailSubject: `Donation camp on ${args.date} in ${city}`,
+        emailTemplate: "camp",
+      });
+      announced += 1;
+    }
+
     await audit(ctx, {
       actor: user,
       action: "camp.created",

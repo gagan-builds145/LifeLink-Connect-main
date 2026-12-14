@@ -3,10 +3,10 @@ import {
   ActivityBadge,
   SectionHeading,
   SkeletonPanel,
-  activityMeta,
   type ActivityItem,
 } from "@/components/lifelink/community/shared";
 import { EmptyState, StatusBadge } from "@/components/lifelink/ui-bits";
+import { activityMeta } from "@/lib/community-activity";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {

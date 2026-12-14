@@ -4,13 +4,14 @@ import { Button } from "@/components/ui/button";
 import { ROLE_CARDS } from "@/lib/roles";
 import { cn } from "@/lib/utils";
 import { motion } from "framer-motion";
-import { Ambulance, ArrowRight, Building2, HeartHandshake, Hospital, Stethoscope } from "lucide-react";
+import { Ambulance, ArrowRight, Building2, HeartHandshake, Hospital, Pill, Stethoscope } from "lucide-react";
 import { Link } from "react-router";
 
 const icons = {
   community: HeartHandshake,
   red_cross: Building2,
   hospital: Hospital,
+  pharmacy: Pill,
   guardian: Ambulance,
 } as const;
 
@@ -40,7 +41,7 @@ export default function SignupRole() {
             </h1>
           </motion.div>
 
-          <div className="mt-8 overflow-visible grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="mt-8 grid overflow-visible gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {ROLE_CARDS.map((card, index) => {
               const Icon = icons[card.role as keyof typeof icons] ?? Stethoscope;
               return (

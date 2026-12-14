@@ -16,6 +16,8 @@ type NotificationInput = {
   /** In-app is always written; external channels are queued for the dispatcher. */
   channels?: NotificationChannel[];
   emailSubject?: string;
+  /** Which animated header the email uses. Absent means the default. */
+  emailTemplate?: "signin" | "invitation" | "appointment" | "request" | "camp";
 };
 
 /**
@@ -69,6 +71,7 @@ export async function queueNotification(ctx: MutationCtx, input: NotificationInp
       recipient,
       subject: input.emailSubject ?? input.title,
       body: input.body,
+      emailTemplate: input.emailTemplate,
       idempotencyKey,
       status: "queued",
       attempts: 0,

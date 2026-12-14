@@ -83,6 +83,7 @@ export const switchRole = mutation({
       v.literal("requestor"),
       v.literal("guardian"),
       v.literal("hospital"),
+      v.literal("doctor"),
       v.literal("red_cross"),
       v.literal("blood_bank"),
       v.literal("drone_ops"),

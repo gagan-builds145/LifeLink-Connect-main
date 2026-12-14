@@ -55,7 +55,6 @@ function asNumber(value: string): number | null {
 const ONE_TAP_ROLES = [
   "community",
   "donor",
-  "requestor",
   "hospital",
   "blood_bank",
   "guardian",

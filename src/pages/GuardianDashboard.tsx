@@ -74,11 +74,12 @@ export default function GuardianDashboard() {
   const lastShareAt = useRef(0);
   const lastFleetShareAt = useRef(0);
 
-  // Popup state - consolidated single block
+  // Popup state. The popup shows the newest incoming booking until the guardian
+  // dismisses that specific booking, so dismissal is one piece of state: the id
+  // that was dismissed. A newer booking has a different id and shows again
+  // without any effect resetting it.
   const sound = useSound();
-  const [shownId, setShownId] = useState<Id<"ambulanceBookings"> | null>(null);
-  const [popupDismissed, setPopupDismissed] = useState(false);
-  const [popupVisibleState, setPopupVisibleState] = useState<Id<"ambulanceBookings"> | null>(null);
+  const [dismissedId, setDismissedId] = useState<Id<"ambulanceBookings"> | null>(null);
 
   const incoming = useMemo(() => overview?.incoming ?? [], [overview]);
   const topIncoming = useMemo(() => incoming.slice(0, 1)[0] ?? null, [incoming]);
@@ -91,50 +92,15 @@ export default function GuardianDashboard() {
     if (!topIncoming) return false;
     if (!profile?.approved) return false;
     if (active.some((ab) => ab.id === topIncoming.id)) return false;
-    if (shownId === topIncoming.id) return false;
-    if (popupDismissed) return false;
+    if (dismissedId === topIncoming.id) return false;
     return true;
-  }, [topIncoming, active, profile?.approved]);
+  }, [topIncoming, active, profile?.approved, dismissedId]);
 
-  const effectiveTopBooking = useMemo(() => {
-    if (!isPopupEligible) return null;
-    if (popupVisibleState === topIncoming?.id && shownId === topIncoming?.id) return null;
-    return topIncoming ?? null;
-  }, [isPopupEligible, topIncoming, popupVisibleState]);
+  const effectiveTopBooking = isPopupEligible ? topIncoming : null;
 
   const handlePopupDismiss = () => {
-    if (topIncoming) {
-      setShownId(topIncoming.id);
-      setPopupDismissed(true);
-      setPopupVisibleState(null);
-    }
+    if (topIncoming) setDismissedId(topIncoming.id);
   };
-
-  // Mount/unmount popup gating. The initial visibility is derived from the
-  // async query result, so we must set state during this effect.
-  // eslint-disable-next-line react-hooks/set-state-in-effect
-  useEffect(() => {
-    if (!topIncoming || !profile?.approved) return;
-    if (!popupVisibleState && !popupDismissed) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setPopupVisibleState(topIncoming.id);
-    }
-    return () => {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setPopupVisibleState(null);
-    };
-  }, [topIncoming, profile?.approved]);
-
-  // Reset dismissal when a new incoming arrives. The state updates keep
-  // the visible booking in sync with the reactive query snapshot.
-  useEffect(() => {
-    if (topIncoming && shownId !== topIncoming.id) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setPopupDismissed(false);
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setPopupVisibleState(null);
-    }
-  }, [topIncoming, shownId]);
 
   const { isAuthenticated } = useConvexAuth();
 

@@ -126,10 +126,17 @@ describe("home navigation: public, in-progress and authenticated", () => {
     }
   });
 
-  test("a signed-in account without a finished role goes to role setup", () => {
-    expect(
-      resolveHomeRoute({ isLoading: false, isAuthenticated: true, role: "user" }),
-    ).toEqual({ type: "redirect", to: "/signup" });
+  test("a signed-in account without a finished role keeps the landing page", () => {
+    // An unfinished sign-up has no workspace yet, so root stays the public page
+    // for it too, exactly as it does for the app icon. Role setup keeps its own
+    // URL: the landing page links to it and `DashboardRedirect` still sends an
+    // unfinished account there after sign-in, so sign-up is not stranded.
+    for (const role of ["user", "member", undefined, null]) {
+      expect(resolveHomeRoute({ isLoading: false, isAuthenticated: true, role })).toEqual({
+        type: "landing",
+      });
+    }
+    expect(dashboardPathForRole("user")).toBe("/signup");
   });
 
   test("a legacy guest session sees the landing page, never role setup", () => {

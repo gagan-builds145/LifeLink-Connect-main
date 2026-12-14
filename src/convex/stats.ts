@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import { query } from "./_generated/server";
-import { requireRedCross, requireStaff, roleOf } from "./lib/helpers";
+import { hasAnyRole, requireRedCross, requireStaff, roleOf } from "./lib/helpers";
 
 const todayIso = () => new Date().toISOString().slice(0, 10);
 
@@ -56,6 +56,12 @@ export const staffAnalytics = query({
   handler: async (ctx, args) => {
     const user = await requireStaff(ctx);
     const role = roleOf(user);
+    // Scope to the caller's facility only when that is the grant that admits
+    // them. An oversight grant (Red Cross, blood bank, admin) keeps the network
+    // view even while another workspace is active.
+    const hospitalScoped =
+      hasAnyRole(user, ["hospital"]) &&
+      !hasAnyRole(user, ["admin", "red_cross", "blood_bank"]);
     const windowDays = Math.min(90, Math.max(7, Math.round(args.windowDays ?? 30)));
     const [allRequests, donors, orgs, inventory, donations, camps] = await Promise.all([
       ctx.db.query("bloodRequests").collect(),
@@ -67,7 +73,7 @@ export const staffAnalytics = query({
     ]);
 
     const scopedRequests =
-      role === "hospital"
+      hospitalScoped
         ? allRequests.filter(
             (r) =>
               r.hospitalOrgId === user.organizationId ||
@@ -75,13 +81,13 @@ export const staffAnalytics = query({
           )
         : allRequests;
     const scopedInventory = inventory.filter(
-      (i) => role !== "hospital" || i.organizationId === user.organizationId,
+      (i) => !hospitalScoped || i.organizationId === user.organizationId,
     );
     const scopedDonations = donations.filter(
-      (d) => role !== "hospital" || d.organizationId === user.organizationId,
+      (d) => !hospitalScoped || d.organizationId === user.organizationId,
     );
     const scopedCamps = camps.filter(
-      (c) => role !== "hospital" || c.organizationId === user.organizationId,
+      (c) => !hospitalScoped || c.organizationId === user.organizationId,
     );
 
     const today = todayIso();
@@ -155,7 +161,7 @@ export const staffAnalytics = query({
     });
 
     const donorScope =
-      role === "hospital" && user.organizationId
+      hospitalScoped && user.organizationId
         ? donors.filter((d) => {
             const org = orgs.find((o) => o._id === user.organizationId);
             return org ? d.city === org.city : true;

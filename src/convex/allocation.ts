@@ -116,11 +116,10 @@ async function resolveNeed(
   if (args.requestId) {
     const request = await ctx.db.get(args.requestId);
     if (!request) throw new Error("Request not found.");
-    const role = roleOf(user);
+    // Granted roles, matching the staff routes (and the matching panel) that
+    // admit this caller; the active workspace is only a label here.
     const canView =
-      role === "admin" ||
-      role === "red_cross" ||
-      role === "blood_bank" ||
+      hasAnyRole(user, ["admin", "red_cross", "blood_bank"]) ||
       (user.organizationId != null && request.hospitalOrgId === user.organizationId);
     if (!canView) throw new Error("You are not authorized to allocate for this request.");
     const requesterOrg = request.hospitalOrgId

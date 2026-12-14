@@ -1,7 +1,6 @@
 import { AuthCard } from "@/components/lifelink/AuthCard";
 import { AuthShell } from "@/components/lifelink/AuthShell";
 import { EmailOtpForm } from "@/components/lifelink/EmailOtpForm";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { KeyRound, MailCheck, ShieldCheck } from "lucide-react";
 import { Link } from "react-router";
 
@@ -43,13 +42,6 @@ export default function ForgotPassword() {
               server-controlled and audit logged.
             </p>
           </div>
-          <Alert className="border-border bg-muted/40">
-            <AlertDescription className="text-[11px] leading-5">
-              Support contact is configured with{" "}
-              <code className="rounded bg-card px-1">VITE_LIFELINK_CONTACT_EMAIL</code>.
-              Outbound support email is not automatically sent from this prototype.
-            </AlertDescription>
-          </Alert>
           <p className="text-center text-[12px]">
             <Link to="/login" className="font-semibold text-primary hover:underline">
               Back to sign in

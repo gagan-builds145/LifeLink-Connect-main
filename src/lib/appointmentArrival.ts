@@ -10,8 +10,8 @@
  *  2. The travel time from the donor's place to the hospital, from the straight
  *     line distance at a city speed.
  *  3. The minutes a patient takes at the desk. This is measured from the real
- *     records: the gap between the time the doctor enters one donor ID and the
- *     time the next donor ID is entered at the same hospital. With too few
+ *     records: the gap between the time the doctor enters one member ID and the
+ *     time the next member ID is entered at the same hospital. With too few
  *     samples the model falls back to the hospital default.
  *
  * arriveBy = turn - travel - buffer, never earlier than the clinic opens.
@@ -72,7 +72,7 @@ export function travelMinutes(input: TravelInput): number {
 
 /**
  * Average minutes per patient from real lookup gaps. `lookups` are the times
- * (ms) when hospital staff entered a donor ID, in any order. Gaps below 1
+ * (ms) when hospital staff entered a member ID, in any order. Gaps below 1
  * minute (a double open) or above 90 minutes (a lunch break) are ignored.
  */
 export function averageServiceMinutes(lookups: number[]): {

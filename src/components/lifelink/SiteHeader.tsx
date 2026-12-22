@@ -68,7 +68,7 @@ export function SiteHeader() {
                   {user?.name ?? user?.email ?? "Signed in"}
                 </span>
                 <span className="text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
-                  {role ? ROLE_LABELS[role] : "Community"}
+                  {role ? ROLE_LABELS[role] : "Member"}
                 </span>
               </div>
               <Button asChild size="sm" className="gap-1.5">

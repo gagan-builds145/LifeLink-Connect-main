@@ -56,6 +56,7 @@ import { friendlyError } from "@/lib/utils";
 import { useMutation, useQuery } from "convex/react";
 import {
   AlertTriangle,
+  Ambulance,
   CalendarHeart,
   CheckCircle2,
   Clock3,
@@ -74,7 +75,7 @@ import {
   Users,
 } from "lucide-react";
 import { useMemo, useState } from "react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import type { SectionKey } from "../CommunityDashboard";
 
@@ -83,15 +84,118 @@ type DonorProfile = NonNullable<FunctionReturnType<typeof api.profiles.me>>["don
 type DonateTab = "home" | "invitations" | "matches" | "camps" | "appointments" | "history" | "profile" | "medical-records";
 
 const TABS: { key: DonateTab; label: string }[] = [
-  { key: "home", label: "Donor home" },
+  { key: "home", label: "Blood donation" },
   { key: "invitations", label: "Invitations" },
   { key: "matches", label: "Matching requests" },
   { key: "camps", label: "Camps" },
   { key: "appointments", label: "Doctor appointment" },
   { key: "history", label: "History" },
-  { key: "profile", label: "Donor profile" },
+  { key: "profile", label: "Member profile" },
   { key: "medical-records", label: "Medical records" },
 ];
+
+type CampRow = {
+  _id: Id<"bloodCamps">;
+  title: string;
+  organizationName: string;
+  isDemo?: boolean;
+  status: string;
+  date: string;
+  startTime: string;
+  endTime: string;
+  venue: string;
+  city: string;
+  capacity: number;
+  registered: number;
+};
+
+function CampsGrid({
+  camps,
+  campBusy,
+  registrationMap,
+  onToggle,
+}: {
+  camps: CampRow[] | undefined;
+  campBusy: string | null;
+  registrationMap: Map<string, string>;
+  onToggle: (campId: Id<"bloodCamps">, registered: boolean) => void;
+}) {
+  if (camps === undefined) return <SkeletonPanel />;
+  if (camps.length === 0) {
+    return (
+      <EmptyState
+        icon={CalendarHeart}
+        title="No published camps yet"
+        description="Verified organizations publish camps here."
+        action={
+          <Button asChild size="sm" variant="outline">
+            <Link to="/donation-camps">Open public camps page</Link>
+          </Button>
+        }
+      />
+    );
+  }
+  return (
+    <div className="grid gap-3 lg:grid-cols-2">
+      {camps.map((camp) => {
+        const regStatus = registrationMap.get(String(camp._id));
+        const registered = regStatus === "registered" || regStatus === "donated";
+        const full = camp.registered >= camp.capacity;
+        return (
+          <div key={camp._id} className="rounded-2xl border border-border bg-card p-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <h3 className="text-[13px] font-bold">{camp.title}</h3>
+                  {camp.isDemo && <DemoBadge />}
+                </div>
+                <p className="mt-0.5 text-[10.5px] text-muted-foreground">
+                  {camp.organizationName}
+                </p>
+              </div>
+              <span className="rounded-full border border-border bg-muted/50 px-2 py-1 text-[9.5px] font-bold uppercase text-muted-foreground">
+                {camp.status}
+              </span>
+            </div>
+            <div className="mt-3 space-y-1.5 text-[11px] text-muted-foreground">
+              <p className="flex items-center gap-1.5">
+                <CalendarHeart className="size-3" /> {formatDate(camp.date)} · {camp.startTime}–{camp.endTime}
+              </p>
+              <p className="flex items-center gap-1.5">
+                <MapPin className="size-3" /> {camp.venue}, {camp.city}
+              </p>
+              <p className="flex items-center gap-1.5">
+                <Users className="size-3" /> {camp.registered}/{camp.capacity} registered
+              </p>
+            </div>
+            <Progress value={(camp.registered / camp.capacity) * 100} className="mt-2 h-1.5" />
+            <div className="mt-3 flex items-center gap-2 border-t border-border pt-3">
+              <Button asChild size="sm" variant="ghost" className="h-8 text-[11px]">
+                <Link to="/donation-camps">Details</Link>
+              </Button>
+              <Button
+                size="sm"
+                variant={registered ? "outline" : "default"}
+                className="ml-auto h-8 text-[11px]"
+                disabled={campBusy === camp._id || (!registered && full) || regStatus === "donated"}
+                onClick={() => onToggle(camp._id, registered)}
+              >
+                {campBusy === camp._id ? <Loader2 className="size-3 animate-spin" /> : null}
+                {regStatus === "donated"
+                  ? "Donation recorded"
+                  : registered
+                    ? "Cancel registration"
+                    : full
+                      ? "Camp full"
+                      : "Register"}
+              </Button>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
 
 function TabBar({
   tabs,
@@ -105,8 +209,8 @@ function TabBar({
   return (
     <div
       role="tablist"
-      aria-label="Donor functionality"
-      className="flex gap-1 overflow-x-auto rounded-xl border border-border bg-card p-1"
+      aria-label="Blood donation functionality"
+      className="grid grid-cols-3 gap-1 rounded-xl border border-border bg-card p-1 sm:flex sm:overflow-x-auto"
     >
       {tabs.map((tab) => (
         <button
@@ -117,8 +221,8 @@ function TabBar({
           onClick={() => onSelect(tab.key)}
           className={
             active === tab.key
-              ? "whitespace-nowrap rounded-lg bg-foreground px-3 py-1.5 text-[11.5px] font-semibold text-background"
-              : "whitespace-nowrap rounded-lg px-3 py-1.5 text-[11.5px] font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+              ? "whitespace-nowrap rounded-lg bg-foreground px-2 py-1.5 text-center text-[11px] font-semibold text-background sm:px-3 sm:text-[11.5px]"
+              : "whitespace-nowrap rounded-lg px-2 py-1.5 text-center text-[11px] font-medium text-muted-foreground hover:bg-muted hover:text-foreground sm:px-3 sm:text-[11.5px]"
           }
         >
           {tab.label}
@@ -135,7 +239,12 @@ export function DonateSection({
   donor: DonorProfile;
   onNavigate: (section: SectionKey) => void;
 }) {
-  const [tab, setTab] = useState<DonateTab>("home");
+  const [searchParams] = useSearchParams();
+  const preselectHospital = searchParams.get("hospital") ?? undefined;
+  const [tab, setTab] = useState<DonateTab>(() => {
+    const requested = searchParams.get("tab");
+    return TABS.some((item) => item.key === requested) ? (requested as DonateTab) : "home";
+  });
   const [consentHours, setConsentHours] = useState(24);
   const [consentBusy, setConsentBusy] = useState(false);
   const [invitationBusy, setInvitationBusy] = useState<string | null>(null);
@@ -202,13 +311,68 @@ export function DonateSection({
   const guidance = summary?.guidance ?? donationsData?.guidance;
   const eligibilityPct = guidance?.status === "ok" ? 100 : guidance?.status === "wait" ? 55 : 30;
 
+  const handleCamp = async (campId: Id<"bloodCamps">, registered: boolean) => {
+    setCampBusy(campId);
+    try {
+      if (registered) {
+        await cancelCamp({ campId });
+        toast("Camp registration cancelled");
+      } else {
+        await registerCamp({ campId });
+        toast.success("Camp registration confirmed", {
+          description: "Bring a photo ID. Final eligibility is assessed on site.",
+        });
+      }
+    } catch (error) {
+      toast.error("Could not update registration", {
+        description: friendlyError(error, "Please try again."),
+      });
+    } finally {
+      setCampBusy(null);
+    }
+  };
+
   if (!donor) {
+    // Blood donation slots use the existing camp registration module. General
+    // Member registration stays free of blood-donation eligibility rules; the
+    // donation centre checks eligibility on site.
+    if (tab === "camps") {
+      return (
+        <div className="space-y-4">
+          <SectionHeading
+            eyebrow="Blood donation slots"
+            title="Book a blood donation slot"
+            description="Choose a verified camp and reserve your slot. Final eligibility and screening happen at the centre. This does not restrict your general Member account."
+          />
+          <CampsGrid
+            camps={camps}
+            campBusy={campBusy}
+            registrationMap={registrationMap}
+            onToggle={handleCamp}
+          />
+        </div>
+      );
+    }
+    // Appointments do not need a blood-donor profile. The Member Dashboard
+    // sends every Member to the real appointment module.
+    if (tab === "appointments") {
+      return (
+        <div className="space-y-4">
+          <SectionHeading
+            eyebrow="Appointments"
+            title="Book a hospital appointment"
+            description="Choose a verified hospital and date. Appointments use your Member ID and never need a blood-donor profile."
+          />
+          <AppointmentSection initialHospitalId={preselectHospital} />
+        </div>
+      );
+    }
     return (
       <div className="space-y-5">
         <SectionHeading
           eyebrow="Donate blood"
-          title="Donor functionality is not active yet"
-          description="Blood requests still work on this account. Add a donor profile whenever you are ready — it attaches to the same identity."
+          title="Blood donation is not active yet"
+          description="Add a blood donor profile whenever you are ready. It uses your same Member ID and stays on this one account."
         />
         <ActivateDonorPanel />
         <div className="grid gap-3 sm:grid-cols-2">
@@ -328,27 +492,6 @@ export function DonateSection({
     }
   };
 
-  const handleCamp = async (campId: Id<"bloodCamps">, registered: boolean) => {
-    setCampBusy(campId);
-    try {
-      if (registered) {
-        await cancelCamp({ campId });
-        toast("Camp registration cancelled");
-      } else {
-        await registerCamp({ campId });
-        toast.success("Camp registration confirmed", {
-          description: "Bring a photo ID. Final eligibility is assessed on site.",
-        });
-      }
-    } catch (error) {
-      toast.error("Could not update registration", {
-        description: friendlyError(error, "Please try again."),
-      });
-    } finally {
-      setCampBusy(null);
-    }
-  };
-
   const saveProfile = async (event: React.FormEvent) => {
     event.preventDefault();
     setProfileError(null);
@@ -363,7 +506,7 @@ export function DonateSection({
         shareContact: profileForm.shareContact,
       });
       setProfileDraft(null);
-      toast.success("Donor profile updated");
+      toast.success("Member profile updated");
     } catch (error) {
       setProfileError(friendlyError(error, "Could not save profile."));
     } finally {
@@ -375,7 +518,7 @@ export function DonateSection({
     <div className="space-y-5">
       <SectionHeading
         eyebrow="Donate blood"
-        title="Donor functionality"
+        title="Blood donation"
         description="Availability, invitations, compatible requests, camps and history — all inside this account."
         actions={
           <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setTab("invitations")}>
@@ -431,6 +574,11 @@ export function DonateSection({
                 </div>
               </div>
               <div className="flex flex-wrap gap-2">
+                <Button asChild size="sm" className="gap-1.5">
+                  <Link to="/ambulance?auto=1">
+                    <Ambulance className="size-3.5" /> Book Ambulance
+                  </Link>
+                </Button>
                 <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setTab("history")}>
                   <History className="size-3.5" /> Donation history
                 </Button>
@@ -441,7 +589,7 @@ export function DonateSection({
             </div>
           </section>
 
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2.5 sm:gap-3 xl:grid-cols-4">
             <StatCard
               label="Total units given"
               value={summary?.totalUnits ?? 0}
@@ -917,90 +1065,23 @@ export function DonateSection({
             title="Upcoming verified camps"
             description="Registrations are stored once. An actual donation is recorded by staff after screening."
           />
-          {camps === undefined ? (
-            <SkeletonPanel />
-          ) : camps.length === 0 ? (
-            <EmptyState
-              icon={CalendarHeart}
-              title="No published camps yet"
-              description="Verified organizations publish camps here."
-              action={
-                <Button asChild size="sm" variant="outline">
-                  <Link to="/donation-camps">Open public camps page</Link>
-                </Button>
-              }
-            />
-          ) : (
-            <div className="grid gap-3 lg:grid-cols-2">
-              {camps.map((camp) => {
-                const regStatus = registrationMap.get(String(camp._id));
-                const registered = regStatus === "registered" || regStatus === "donated";
-                const full = camp.registered >= camp.capacity;
-                return (
-                  <div key={camp._id} className="rounded-2xl border border-border bg-card p-4">
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <h3 className="text-[13px] font-bold">{camp.title}</h3>
-                          {camp.isDemo && <DemoBadge />}
-                        </div>
-                        <p className="mt-0.5 text-[10.5px] text-muted-foreground">
-                          {camp.organizationName}
-                        </p>
-                      </div>
-                      <span className="rounded-full border border-border bg-muted/50 px-2 py-1 text-[9.5px] font-bold uppercase text-muted-foreground">
-                        {camp.status}
-                      </span>
-                    </div>
-                    <div className="mt-3 space-y-1.5 text-[11px] text-muted-foreground">
-                      <p className="flex items-center gap-1.5">
-                        <CalendarHeart className="size-3" /> {formatDate(camp.date)} · {camp.startTime}–{camp.endTime}
-                      </p>
-                      <p className="flex items-center gap-1.5">
-                        <MapPin className="size-3" /> {camp.venue}, {camp.city}
-                      </p>
-                      <p className="flex items-center gap-1.5">
-                        <Users className="size-3" /> {camp.registered}/{camp.capacity} registered
-                      </p>
-                    </div>
-                    <Progress value={(camp.registered / camp.capacity) * 100} className="mt-2 h-1.5" />
-                    <div className="mt-3 flex items-center gap-2 border-t border-border pt-3">
-                      <Button asChild size="sm" variant="ghost" className="h-8 text-[11px]">
-                        <Link to="/donation-camps">Details</Link>
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant={registered ? "outline" : "default"}
-                        className="ml-auto h-8 text-[11px]"
-                        disabled={campBusy === camp._id || (!registered && full) || regStatus === "donated"}
-                        onClick={() => void handleCamp(camp._id, registered)}
-                      >
-                        {campBusy === camp._id ? <Loader2 className="size-3 animate-spin" /> : null}
-                        {regStatus === "donated"
-                          ? "Donation recorded"
-                          : registered
-                            ? "Cancel registration"
-                            : full
-                              ? "Camp full"
-                              : "Register"}
-                      </Button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
+          <CampsGrid
+            camps={camps}
+            campBusy={campBusy}
+            registrationMap={registrationMap}
+            onToggle={handleCamp}
+          />
         </div>
       )}
 
-      {tab === "appointments" && <AppointmentSection />}
+      {tab === "appointments" && <AppointmentSection initialHospitalId={preselectHospital} />}
 
       {tab === "history" && (
         <div className="space-y-4">
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid grid-cols-2 gap-2.5 sm:gap-3 sm:grid-cols-3">
             <StatCard label="Recorded donations" value={summary?.donationCount ?? 0} icon={History} />
             <StatCard label="Total units" value={summary?.totalUnits ?? 0} icon={Droplets} tone="primary" />
-            <StatCard label="Last donation" value={formatDate(summary?.lastDonationDate)} icon={Clock3} tone="teal" />
+            <StatCard className="col-span-2 sm:col-span-1" label="Last donation" value={formatDate(summary?.lastDonationDate)} icon={Clock3} tone="teal" />
           </div>
           <div className="overflow-hidden rounded-2xl border border-border bg-card">
             <div className="border-b border-border p-4">
@@ -1054,7 +1135,7 @@ export function DonateSection({
       {tab === "profile" && (
         <div className="grid gap-4 lg:grid-cols-[1.1fr_0.9fr]">
           <section className="rounded-2xl border border-border bg-card p-5">
-            <h2 className="text-[14px] font-bold">Editable donor details</h2>
+            <h2 className="text-[14px] font-bold">Editable blood donor details</h2>
             <p className="mt-0.5 text-[11.5px] text-muted-foreground">
               Blood group and date of birth are identity-critical and require staff verification to change.
             </p>
@@ -1138,7 +1219,7 @@ export function DonateSection({
               <h2 className="text-[14px] font-bold">Identity & access</h2>
               <dl className="mt-3 space-y-2.5 text-[11.5px]">
                 {[
-                  ["Donor ID", donor.donorId],
+                  ["Member ID", donor.donorId],
                   ["Blood group", donor.bloodGroup],
                   ["Date of birth", formatDate(donor.dateOfBirth)],
                   ["Role", "Community · server verified"],

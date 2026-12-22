@@ -8,6 +8,7 @@ import {
   type NetworkMapRoute,
   type NetworkMapZone,
 } from "@/components/lifelink/NetworkMap";
+import { MapPanel, MapWorkspace } from "@/components/lifelink/MapWorkspace";
 import { StatCard } from "@/components/lifelink/ui-bits";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -344,6 +345,7 @@ export default function DroneOps() {
       active={tab}
       onSelect={setTab}
       demoData
+      fullBleed={tab === "live"}
       accentIcon={Plane}
       quickLinks={[
         { label: "Supply command", href: "/supply", icon: Package },
@@ -351,6 +353,8 @@ export default function DroneOps() {
         { label: "Public blood search", href: "/blood-search", icon: MapPin },
       ]}
     >
+      {tab !== "live" && (
+        <>
       <div className="mb-4 flex flex-col gap-2 rounded-2xl border border-amber-300/70 bg-amber-50/70 p-3 sm:flex-row sm:items-center sm:justify-between">
         <p className="flex items-start gap-2 text-[10.5px] leading-5 text-amber-900">
           <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
@@ -365,7 +369,7 @@ export default function DroneOps() {
         </span>
       </div>
 
-      <div className="mb-5 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="mb-5 grid grid-cols-2 gap-2.5 lg:grid-cols-4">
         <StatCard
           label="Active missions"
           value={overview?.activeMissions ?? "—"}
@@ -394,11 +398,74 @@ export default function DroneOps() {
           tone="amber"
         />
       </div>
+        </>
+      )}
 
       <SectionErrorBoundary key={tab} label={tab} scope="DroneOps">
       {tab === "live" && (
-        <div className="grid gap-4 xl:grid-cols-[330px_1fr]">
-          <div className="space-y-4">
+        <MapWorkspace
+          label="Drone operations map"
+          map={
+            <NetworkMap
+              points={mapPoints}
+              routes={mapRoutes}
+              zones={mapZones}
+              groupDuplicateLocations
+              legend={[
+                { color: "#0f766e", label: "Facility" },
+                { color: "#1d4ed8", label: "Drone" },
+                { color: "#111827", label: "Base" },
+              ]}
+              legendNote={`${NETWORK_MAP_NOTE} Planned corridors (dashed lines) and restricted zones (amber circles) are simulated training data.`}
+            />
+          }
+        >
+          <MapPanel
+            title="Drone operations"
+            subtitle="Mission planner, queue and live control"
+            icon={Plane}
+            side="left"
+          >
+            <div className="space-y-4">
+              <div className="rounded-xl border border-amber-300/70 bg-amber-50/80 p-2.5 text-[10px] leading-4 text-amber-900">
+                <p className="flex items-start gap-1.5">
+                  <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
+                  <span>
+                    <strong>Simulation only.</strong> No PX4/ArduPilot vehicle is connected and no
+                    real aircraft is commanded. Real operations require DGCA approval, airspace
+                    clearance, certified aircraft, a remote pilot and operational safety validation.
+                  </span>
+                </p>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <StatCard
+                  label="Active missions"
+                  value={overview?.activeMissions ?? "—"}
+                  hint={`${overview?.holds ?? 0} hold · ${overview?.emergencies ?? 0} emergency`}
+                  icon={Plane}
+                  tone="primary"
+                />
+                <StatCard
+                  label="Fleet available"
+                  value={`${overview?.available ?? 0}/${overview?.fleet ?? 0}`}
+                  hint={`${overview?.charging ?? 0} charging · ${overview?.maintenance ?? 0} grounded`}
+                  icon={BatteryCharging}
+                  tone="teal"
+                />
+                <StatCard
+                  label="Units delivered"
+                  value={overview?.deliveredUnits ?? "—"}
+                  hint={`${overview?.completed ?? 0} completed simulation(s)`}
+                  icon={Package}
+                />
+                <StatCard
+                  label="Safety events"
+                  value={(overview?.holds ?? 0) + (overview?.emergencies ?? 0)}
+                  hint="Holds and emergency landings recorded"
+                  icon={ShieldAlert}
+                  tone="amber"
+                />
+              </div>
             <Section eyebrow="Mission planner" title="Transfer → drone → preflight">
               {!canOperate ? (
                 <p className="text-[10.5px] leading-5 text-muted-foreground">
@@ -537,41 +604,6 @@ export default function DroneOps() {
                 </div>
               )}
             </Section>
-          </div>
-
-          <div className="space-y-4">
-            <Section
-              eyebrow="Geospatial operations"
-              title="Facilities, fleet and route"
-              action={
-                <span className="flex items-center gap-1 text-[9px] font-semibold uppercase tracking-[0.1em] text-muted-foreground">
-                  <span className="size-1.5 animate-pulse rounded-full bg-emerald-500" /> Simulated
-                  telemetry
-                </span>
-              }
-            >
-              <NetworkMap points={mapPoints} routes={mapRoutes} zones={mapZones} height={330} />
-              <div className="mt-2 flex flex-wrap items-center gap-3 text-[9px] text-muted-foreground">
-                <span className="flex items-center gap-1">
-                  <span className="size-2 rounded-full bg-teal-600" /> Facility
-                </span>
-                <span className="flex items-center gap-1">
-                  <span className="size-2 rounded-full bg-blue-700" /> Drone
-                </span>
-                <span className="flex items-center gap-1">
-                  <span className="size-2 rounded-full bg-slate-900" /> Base
-                </span>
-                <span className="flex items-center gap-1">
-                  <span className="h-px w-4 bg-primary" /> Planned corridor
-                </span>
-                <span className="flex items-center gap-1">
-                  <span className="size-2 rounded-full border border-amber-600 bg-amber-100" />{" "}
-                  Restricted zone (sim)
-                </span>
-              </div>
-              <p className="mt-1.5 text-[9px] leading-4 text-muted-foreground">{NETWORK_MAP_NOTE}</p>
-            </Section>
-
             {!selectedMission ? (
               <Section eyebrow="Mission control" title="Select a mission">
                 <p className="py-8 text-center text-[10.5px] text-muted-foreground">
@@ -619,7 +651,7 @@ export default function DroneOps() {
                     </div>
                   }
                 >
-                  <div className="grid gap-3 lg:grid-cols-[1.05fr_0.95fr]">
+                  <div className="grid gap-3">
                     <div className="space-y-2">
                       <div className="grid grid-cols-2 gap-1.5">
                         <div className="rounded-lg bg-muted/30 p-2">
@@ -938,8 +970,9 @@ export default function DroneOps() {
                 </Section>
               </>
             )}
-          </div>
-        </div>
+            </div>
+          </MapPanel>
+        </MapWorkspace>
       )}
 
       {tab === "fleet" && (
@@ -1427,7 +1460,7 @@ export default function DroneOps() {
             {!canOperate ? (
               <p className="text-[10.5px] text-muted-foreground">View-only.</p>
             ) : (
-              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
                 <Input
                   value={zoneName}
                   onChange={(event) => setZoneName(event.target.value)}

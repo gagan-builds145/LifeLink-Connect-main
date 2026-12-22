@@ -419,6 +419,7 @@ export default function SupplyCommand() {
       active={tab}
       onSelect={setTab}
       demoData={(requests ?? []).some((r) => r.isDemo)}
+      fullBleed={tab === "allocation"}
       accentIcon={Zap}
       quickLinks={[
         { label: "Drone operations", href: "/drones", icon: RouteIcon },
@@ -426,7 +427,8 @@ export default function SupplyCommand() {
         { label: "Donation camps", href: "/donation-camps", icon: Building2 },
       ]}
     >
-      <div className="mb-5 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+      {tab !== "allocation" && (
+      <div className="mb-5 grid grid-cols-2 gap-2.5 lg:grid-cols-4">
         <StatCard
           label="Open requests"
           value={openRequests.length}
@@ -455,285 +457,339 @@ export default function SupplyCommand() {
           tone="amber"
         />
       </div>
+      )}
 
       <SectionErrorBoundary key={tab} label={tab} scope="SupplyCommand">
       {tab === "allocation" && (
-        <div className="grid gap-4 xl:grid-cols-[320px_1fr]">
-          <Panel
-            eyebrow="Step 1"
-            title="Choose a network request"
-            className="self-start"
-            action={<span className="text-[10px] text-muted-foreground">{openRequests.length} open</span>}
-          >
-            {requests === undefined ? (
-              <div className="flex items-center gap-2 py-8 text-xs text-muted-foreground">
-                <Loader2 className="size-4 animate-spin" /> Loading requests…
-              </div>
-            ) : openRequests.length === 0 ? (
-              <EmptyState
-                icon={ClipboardList}
-                title="No open requests"
-                description="A hospital must submit a request before the network can allocate stock."
-                className="border-0 bg-transparent px-2 py-6"
-              />
-            ) : (
-              <div className="max-h-[520px] space-y-1.5 overflow-y-auto pr-1">
-                {openRequests.map((r) => (
-                  <button
-                    key={r._id}
-                    type="button"
-                    onClick={() => {
-                      setSelectedId(String(r._id));
-                      setScope(r.urgency === "emergency" ? "district" : "city");
-                    }}
-                    className={cn(
-                      "w-full rounded-xl border p-2.5 text-left transition-colors",                          String(r._id) === effectiveSelectedId
-                        ? "border-primary/30 bg-primary/[0.045]"
-                        : "border-border bg-background hover:border-primary/20",
-                    )}
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <BloodGroupChip group={r.bloodGroup} size="sm" />
-                        <div>
-                          <p className="text-[11px] font-bold leading-4">{r.requestId}</p>
-                          <p className="text-[9.5px] text-muted-foreground">
-                            {r.hospitalName} · {r.city}
-                          </p>
-                        </div>
-                      </div>
-                      {r.isDemo && <DemoBadge />}
-                    </div>
-                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                      <UrgencyBadge urgency={r.urgency} />
-                      <span className="rounded-full bg-muted px-2 py-0.5 text-[9px] font-semibold text-muted-foreground">
-                        {r.units} × {COMPONENT_LABELS[r.component]}
-                      </span>
-                    </div>
-                  </button>
-                ))}
-              </div>
-            )}
-          </Panel>
-
-          <div className="space-y-4">
-            <Panel
-              eyebrow="Step 2"
-              title="Eligibility-validated institutional search"
-              action={
-                <div className="flex items-center gap-1.5">
-                  <Button
-                    size="sm"
-                    className="h-8 gap-1.5 text-[10.5px]"
-                    onClick={() => void runAllocation()}
-                    disabled={!selected || !canAllocateForSelected || busy === "allocate"}
-                  >
-                    {busy === "allocate" ? (
-                      <Loader2 className="size-3.5 animate-spin" />
-                    ) : (
-                      <Zap className="size-3.5" />
-                    )}
-                    Auto-allocate
-                  </Button>
-                  {search && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="h-8 gap-1.5 text-[10.5px]"
-                      onClick={() => {
-                        if (!search.need.requestId) return;
-                        setTab("transfers");
-                      }}
-                    >
-                      Transfers <ArrowRight className="size-3" />
-                    </Button>
-                  )}
-                </div>
-              }
-            >
-              {!selected ? (
-                <EmptyState
-                  icon={Zap}
-                  title="Select a request"
-                  description="LifeLink will evaluate every verified batch for compatibility, release status, expiry and protected reserve before ranking by distance."
+        <OrganizationMapPanel
+          className="h-full"
+          candidates={search?.candidates ?? []}
+          panelTitle="Supply network map"
+          panelSubtitle="Requests, eligible facilities and allocation"
+          panelHeader={
+            <div className="space-y-3">
+              <div className="grid grid-cols-2 gap-2">
+                <StatCard
+                  label="Open requests"
+                  value={openRequests.length}
+                  hint="Hospital-originated and verified network requests"
+                  icon={ClipboardList}
                 />
-              ) : (
-                <div className="space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-muted/25 p-3">
-                    <div>
-                      <p className="flex flex-wrap items-center gap-1.5 text-[12px] font-semibold">
-                        {selected.requestId}
-                        <StatusBadge status={selected.status} />
-                        <UrgencyBadge urgency={selected.urgency} />
-                        {selected.isDemo && <DemoBadge />}
-                      </p>
-                      <p className="mt-1 text-[10.5px] text-muted-foreground">
-                        {selected.bloodGroup} · {COMPONENT_LABELS[selected.component]} · {selected.units} unit(s) ·{" "}
-                        {selected.hospitalName}, {selected.city}
-                      </p>
-                    </div>
-                    <div className="text-right">
-                      <p className="text-[9px] font-bold uppercase tracking-[0.12em] text-muted-foreground">
-                        Needed by
-                      </p>
-                      <p className="text-[10.5px] font-semibold">{formatDateTime(selected.requiredBy)}</p>
-                    </div>
+                <StatCard
+                  label="Authorised units found"
+                  value={search?.coverage.authorizedUnits ?? "—"}
+                  hint={search ? `${search.coverage.eligibleSources} eligible source(s)` : "Select a request"}
+                  icon={ShieldCheck}
+                  tone="teal"
+                />
+                <StatCard
+                  label="Transfers in custody"
+                  value={activeTransfers.length}
+                  hint="Reserved, dispatched or in transit"
+                  icon={Truck}
+                  tone="primary"
+                />
+                <StatCard
+                  label="Inventory alerts"
+                  value={(anomalies?.persisted ?? []).filter((a) => !a.acknowledged).length + (anomalies?.demandFindings.length ?? 0)}
+                  hint="Demand anomalies and sync failures"
+                  icon={AlertTriangle}
+                  tone="amber"
+                />
+              </div>
+
+              <section className="rounded-xl border border-border bg-background/70 p-3">
+                <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
+                  Step 1
+                </p>
+                <p className="flex items-center justify-between gap-2 text-[12.5px] font-bold">
+                  Choose a network request
+                  <span className="text-[10px] font-normal text-muted-foreground">
+                    {openRequests.length} open
+                  </span>
+                </p>
+                {requests === undefined ? (
+                  <div className="flex items-center gap-2 py-5 text-xs text-muted-foreground">
+                    <Loader2 className="size-4 animate-spin" /> Loading requests…
                   </div>
-
-                  <div>
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
-                        Search scope
-                      </p>
-                      {!emergency && (
-                        <p className="text-[10px] font-medium text-amber-700">
-                          City-only for routine/urgent · state and country open only for emergencies
-                        </p>
-                      )}
-                    </div>
-                    <div className="mt-1.5 flex flex-wrap gap-1.5">
-                      {SCOPES.map((s) => {
-                        const disabled = !emergency && s.key !== "city";
-                        return (
-                          <button
-                            key={s.key}
-                            type="button"
-                            disabled={disabled}
-                            onClick={() => setScope(s.key)}
-                            className={cn(
-                              "rounded-full border px-2.5 py-1 text-[10px] font-semibold transition-colors",
-                              effectiveScope === s.key
-                                ? "border-primary bg-primary text-primary-foreground"
-                                : "border-border bg-background text-muted-foreground hover:border-primary/30",
-                              disabled && "cursor-not-allowed opacity-40",
-                            )}
-                          >
-                            {s.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {!canAllocateForSelected ? (
-                    <p className="rounded-xl border border-border bg-muted/25 p-3 text-[11px] text-muted-foreground">
-                      Institutional allocation search is available to the requesting facility,
-                      Red Cross oversight, blood banks and admin. You can still track this
-                      request's transfers from the Transfers tab.
-                    </p>
-                  ) : search === undefined ? (
-                    <div className="flex items-center justify-center gap-2 py-10 text-xs text-muted-foreground">
-                      <Loader2 className="size-4 animate-spin" /> Evaluating eligibility…
-                    </div>
-                  ) : (
-                    <>
-                      <div className="grid gap-2.5 sm:grid-cols-4">
-                        <Metric label="Remaining need" value={`${search.need.remainingUnits} u`} />
-                        <Metric
-                          label="Eligible stock"
-                          value={`${search.coverage.available} u`}
-                          hint={`${search.coverage.eligibleSources} source(s)`}
-                        />
-                        <Metric
-                          label="Pre-authorised"
-                          value={`${search.coverage.authorizedUnits} u`}
-                          hint="Can be reserved automatically"
-                        />
-                        <Metric
-                          label="Blocked / expired"
-                          value={`${search.coverage.expiredOrBlocked}`}
-                          hint="Excluded before ranking"
-                        />
-                      </div>
-
-                      {search.coverage.shortage > 0 && (
-                        <div className="rounded-xl border border-amber-300/70 bg-amber-50/70 p-3 text-[10.5px] leading-5 text-amber-900">
-                          <strong>Institutional shortfall of {search.coverage.shortage} unit(s).</strong>{" "}
-                          Automatic allocation will invite eligible donors only after reservations are
-                          attempted. Donors are never counted as available units.
-                        </div>
-                      )}
-
-                      <div className="overflow-hidden rounded-xl border border-border">
-                        <div className="grid grid-cols-[1.4fr_0.7fr_0.6fr_0.6fr_0.5fr] gap-2 border-b border-border bg-muted/30 px-3 py-2 text-[8.5px] font-bold uppercase tracking-[0.1em] text-muted-foreground">
-                          <span>Source</span>
-                          <span>Batch / expiry</span>
-                          <span>Distance</span>
-                          <span>Free</span>
-                          <span>Score</span>
-                        </div>
-                        {search.candidates.length === 0 ? (
-                          <div className="px-4 py-8 text-center text-[11px] text-muted-foreground">
-                            No batch matched this request. Check the city, group and component.
-                          </div>
-                        ) : (
-                          search.candidates.slice(0, 14).map((c) => (
-                            <div
-                              key={`${c.organizationId}-${c.batchId}`}
-                              className={cn(
-                                "grid grid-cols-[1.4fr_0.7fr_0.6fr_0.6fr_0.5fr] items-start gap-2 border-b border-border px-3 py-2.5 last:border-0",
-                                !c.eligible && "bg-muted/20 opacity-70",
-                              )}
-                            >
-                              <div className="min-w-0">
-                                <p className="truncate text-[10.5px] font-semibold">{c.organizationName}</p>
-                                <p className="flex flex-wrap items-center gap-1 text-[9px] text-muted-foreground">
-                                  {c.city} · {c.organizationType?.replace("_", " ")}
-                                  {c.isDemo && <DemoBadge />}
-                                  {c.autoAuthorized && (
-                                    <span className="rounded-full bg-teal-50 px-1.5 py-0.5 font-bold text-teal-700">
-                                      auto
-                                    </span>
-                                  )}
-                                </p>
-                                {c.blockers.length > 0 && (
-                                  <p className="mt-0.5 text-[8.5px] leading-3.5 text-rose-700">
-                                    {c.blockers[0]}
-                                  </p>
-                                )}
-                              </div>
-                              <div className="text-[9.5px] leading-4 text-muted-foreground">
-                                <p className="truncate font-medium text-foreground">{c.batchId.slice(-6)}</p>
-                                <p>{c.expiryDate}</p>
-                              </div>
+                ) : openRequests.length === 0 ? (
+                  <EmptyState
+                    icon={ClipboardList}
+                    title="No open requests"
+                    description="A hospital must submit a request before the network can allocate stock."
+                    className="border-0 bg-transparent px-2 py-4"
+                  />
+                ) : (
+                  <div className="mt-2 max-h-[180px] space-y-1.5 overflow-y-auto pr-1">
+                    {openRequests.map((r) => (
+                      <button
+                        key={r._id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedId(String(r._id));
+                          setScope(r.urgency === "emergency" ? "district" : "city");
+                        }}
+                        className={cn(
+                          "w-full rounded-xl border p-2.5 text-left transition-colors",
+                          String(r._id) === effectiveSelectedId
+                            ? "border-primary/30 bg-primary/[0.045]"
+                            : "border-border bg-background hover:border-primary/20",
+                        )}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <BloodGroupChip group={r.bloodGroup} size="sm" />
+                            <div>
+                              <p className="text-[11px] font-bold leading-4">{r.requestId}</p>
                               <p className="text-[9.5px] text-muted-foreground">
-                                {c.distanceKm != null ? `${c.distanceKm} km` : "—"}
-                              </p>
-                              <p className="text-[10px] font-semibold">{c.usableUnits}</p>
-                              <p
-                                className={cn(
-                                  "font-display text-[12px] font-extrabold",
-                                  c.eligible ? "text-teal-700" : "text-muted-foreground",
-                                )}
-                              >
-                                {c.score}
+                                {r.hospitalName} · {r.city}
                               </p>
                             </div>
-                          ))
+                          </div>
+                          {r.isDemo && <DemoBadge />}
+                        </div>
+                        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                          <UrgencyBadge urgency={r.urgency} />
+                          <span className="rounded-full bg-muted px-2 py-0.5 text-[9px] font-semibold text-muted-foreground">
+                            {r.units} × {COMPONENT_LABELS[r.component]}
+                          </span>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </section>
+
+              <section className="rounded-xl border border-border bg-background/70 p-3">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
+                      Step 2
+                    </p>
+                    <p className="text-[12.5px] font-bold">
+                      Eligibility-validated institutional search
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <Button
+                      size="sm"
+                      className="h-8 gap-1.5 text-[10.5px]"
+                      onClick={() => void runAllocation()}
+                      disabled={!selected || !canAllocateForSelected || busy === "allocate"}
+                    >
+                      {busy === "allocate" ? (
+                        <Loader2 className="size-3.5 animate-spin" />
+                      ) : (
+                        <Zap className="size-3.5" />
+                      )}
+                      Auto-allocate
+                    </Button>
+                    {search && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-8 gap-1.5 text-[10.5px]"
+                        onClick={() => {
+                          if (!search.need.requestId) return;
+                          setTab("transfers");
+                        }}
+                      >
+                        Transfers <ArrowRight className="size-3" />
+                      </Button>
+                    )}
+                  </div>
+                </div>
+
+                {!selected ? (
+                  <EmptyState
+                    icon={Zap}
+                    title="Select a request"
+                    description="LifeLink will evaluate every verified batch for compatibility, release status, expiry and protected reserve before ranking by distance."
+                    className="border-0 bg-transparent px-2 py-5"
+                  />
+                ) : (
+                  <div className="mt-2 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-muted/25 p-2.5">
+                      <div className="min-w-0">
+                        <p className="flex flex-wrap items-center gap-1.5 text-[11.5px] font-semibold">
+                          {selected.requestId}
+                          <StatusBadge status={selected.status} />
+                          <UrgencyBadge urgency={selected.urgency} />
+                          {selected.isDemo && <DemoBadge />}
+                        </p>
+                        <p className="mt-1 text-[10px] leading-4 text-muted-foreground">
+                          {selected.bloodGroup} · {COMPONENT_LABELS[selected.component]} ·{" "}
+                          {selected.units} unit(s) · {selected.hospitalName}, {selected.city}
+                        </p>
+                      </div>
+                      <div className="text-right">
+                        <p className="text-[8.5px] font-bold uppercase tracking-[0.12em] text-muted-foreground">
+                          Needed by
+                        </p>
+                        <p className="text-[10px] font-semibold">
+                          {formatDateTime(selected.requiredBy)}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-[9.5px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
+                          Search scope
+                        </p>
+                        {!emergency && (
+                          <p className="text-[9.5px] font-medium text-amber-700">
+                            City-only for routine/urgent · state and country open only for emergencies
+                          </p>
                         )}
                       </div>
-                      <p className="text-[9.5px] leading-4 text-muted-foreground">
-                        {search.disclaimer}
-                      </p>
-                    </>
-                  )}
-                </div>
-              )}
-            </Panel>
+                      <div className="mt-1.5 flex flex-wrap gap-1.5">
+                        {SCOPES.map((s) => {
+                          const disabled = !emergency && s.key !== "city";
+                          return (
+                            <button
+                              key={s.key}
+                              type="button"
+                              disabled={disabled}
+                              onClick={() => setScope(s.key)}
+                              className={cn(
+                                "rounded-full border px-2.5 py-1 text-[10px] font-semibold transition-colors",
+                                effectiveScope === s.key
+                                  ? "border-primary bg-primary text-primary-foreground"
+                                  : "border-border bg-background text-muted-foreground hover:border-primary/30",
+                                disabled && "cursor-not-allowed opacity-40",
+                              )}
+                            >
+                              {s.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
 
-            <Panel eyebrow="Spatial view" title="Facilities and eligible supply">
-              <OrganizationMapPanel
-                height={300}
-                candidates={search?.candidates ?? []}
-              />
-              <p className="mt-2 text-[9.5px] leading-4 text-muted-foreground">
-                Only verified hospitals and blood banks with registered
-                coordinates are plotted. Highlighted facilities are eligible supplies
-                for the selected request.
-              </p>
-            </Panel>
-          </div>
-        </div>
+                    {!canAllocateForSelected ? (
+                      <p className="rounded-xl border border-border bg-muted/25 p-3 text-[11px] text-muted-foreground">
+                        Institutional allocation search is available to the requesting facility,
+                        Red Cross oversight, blood banks and admin. You can still track this
+                        request's transfers from the Transfers tab.
+                      </p>
+                    ) : search === undefined ? (
+                      <div className="flex items-center justify-center gap-2 py-8 text-xs text-muted-foreground">
+                        <Loader2 className="size-4 animate-spin" /> Evaluating eligibility…
+                      </div>
+                    ) : (
+                      <>
+                        <div className="grid grid-cols-2 gap-2">
+                          <Metric label="Remaining need" value={`${search.need.remainingUnits} u`} />
+                          <Metric
+                            label="Eligible stock"
+                            value={`${search.coverage.available} u`}
+                            hint={`${search.coverage.eligibleSources} source(s)`}
+                          />
+                          <Metric
+                            label="Pre-authorised"
+                            value={`${search.coverage.authorizedUnits} u`}
+                            hint="Can be reserved automatically"
+                          />
+                          <Metric
+                            label="Blocked / expired"
+                            value={`${search.coverage.expiredOrBlocked}`}
+                            hint="Excluded before ranking"
+                          />
+                        </div>
+
+                        {search.coverage.shortage > 0 && (
+                          <div className="rounded-xl border border-amber-300/70 bg-amber-50/70 p-3 text-[10.5px] leading-5 text-amber-900">
+                            <strong>
+                              Institutional shortfall of {search.coverage.shortage} unit(s).
+                            </strong>{" "}
+                            Automatic allocation will invite eligible donors only after reservations
+                            are attempted. Donors are never counted as available units.
+                          </div>
+                        )}
+
+                        <div className="overflow-x-auto rounded-xl border border-border">
+                          <div className="min-w-[460px]">
+                            <div className="grid grid-cols-[1.4fr_0.7fr_0.6fr_0.6fr_0.5fr] gap-2 border-b border-border bg-muted/30 px-3 py-2 text-[8.5px] font-bold uppercase tracking-[0.1em] text-muted-foreground">
+                              <span>Source</span>
+                              <span>Batch / expiry</span>
+                              <span>Distance</span>
+                              <span>Free</span>
+                              <span>Score</span>
+                            </div>
+                            {search.candidates.length === 0 ? (
+                              <div className="px-4 py-6 text-center text-[11px] text-muted-foreground">
+                                No batch matched this request. Check the city, group and component.
+                              </div>
+                            ) : (
+                              search.candidates.slice(0, 14).map((c) => (
+                                <div
+                                  key={`${c.organizationId}-${c.batchId}`}
+                                  className={cn(
+                                    "grid grid-cols-[1.4fr_0.7fr_0.6fr_0.6fr_0.5fr] items-start gap-2 border-b border-border px-3 py-2.5 last:border-0",
+                                    !c.eligible && "bg-muted/20 opacity-70",
+                                  )}
+                                >
+                                  <div className="min-w-0">
+                                    <p className="truncate text-[10.5px] font-semibold">
+                                      {c.organizationName}
+                                    </p>
+                                    <p className="flex flex-wrap items-center gap-1 text-[9px] text-muted-foreground">
+                                      {c.city} · {c.organizationType?.replace("_", " ")}
+                                      {c.isDemo && <DemoBadge />}
+                                      {c.autoAuthorized && (
+                                        <span className="rounded-full bg-teal-50 px-1.5 py-0.5 font-bold text-teal-700">
+                                          auto
+                                        </span>
+                                      )}
+                                    </p>
+                                    {c.blockers.length > 0 && (
+                                      <p className="mt-0.5 text-[8.5px] leading-3.5 text-rose-700">
+                                        {c.blockers[0]}
+                                      </p>
+                                    )}
+                                  </div>
+                                  <div className="text-[9.5px] leading-4 text-muted-foreground">
+                                    <p className="truncate font-medium text-foreground">
+                                      {c.batchId.slice(-6)}
+                                    </p>
+                                    <p>{c.expiryDate}</p>
+                                  </div>
+                                  <p className="text-[9.5px] text-muted-foreground">
+                                    {c.distanceKm != null ? `${c.distanceKm} km` : "—"}
+                                  </p>
+                                  <p className="text-[10px] font-semibold">{c.usableUnits}</p>
+                                  <p
+                                    className={cn(
+                                      "font-display text-[12px] font-extrabold",
+                                      c.eligible ? "text-teal-700" : "text-muted-foreground",
+                                    )}
+                                  >
+                                    {c.score}
+                                  </p>
+                                </div>
+                              ))
+                            )}
+                          </div>
+                        </div>
+                        <p className="text-[9.5px] leading-4 text-muted-foreground">
+                          {search.disclaimer}
+                        </p>
+                      </>
+                    )}
+                  </div>
+                )}
+              </section>
+            </div>
+          }
+          panelFooter={
+            <p className="text-[9.5px] leading-4 text-muted-foreground">
+              Only verified hospitals and blood banks with registered coordinates are plotted.
+              Highlighted facilities are eligible supplies for the selected request. Search the
+              map, switch to satellite imagery or open directions from any location card.
+            </p>
+          }
+        />
       )}
 
       {tab === "transfers" && (
@@ -970,7 +1026,7 @@ export default function SupplyCommand() {
                     description="Start the Python ML service and use Refresh XGBoost forecast. Existing Ridge forecasts are not shown."
                   />
                 )}
-                <div className="grid gap-2.5 md:grid-cols-2 xl:grid-cols-4">
+                <div className="grid grid-cols-2 gap-2.5 md:grid-cols-2 xl:grid-cols-4">
                   {forecast.forecasts.slice(0, 8).map((row) => (
                     <div key={row.bloodGroup} className="rounded-xl border border-border bg-background p-3">
                       <div className="flex items-start justify-between gap-2">

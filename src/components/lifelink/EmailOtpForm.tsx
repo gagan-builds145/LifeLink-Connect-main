@@ -41,6 +41,10 @@ export function EmailOtpForm({
   const { signIn, isAuthenticated, isLoading: authLoading } = useAuth();
   const navigate = useNavigate();
   const checkLoginEmail = useMutation(api.authGate.checkLoginEmail);
+  // Hospital onboarding is reached through a sign-in gate. A fresh hospital
+  // account must be able to request a code here and go back to onboarding.
+  const isOnboardingReturn =
+    redirectTo === "/hospital/onboarding" || redirectTo.startsWith("/hospital/onboarding?");
   // A code screen interrupted by a refresh, "home" navigation or app re-open is
   // restored from the authentication-in-progress marker. The marker never holds
   // the code itself, so the visitor still has to enter it.
@@ -82,7 +86,7 @@ export function EmailOtpForm({
 
     setBusy(true);
     try {
-      if (mode === "signin" && !isResend) {
+      if (mode === "signin" && !isResend && !isOnboardingReturn) {
         const check = await checkLoginEmail({ email: address });
         if (check.status === "rate_limited") {
           setError("Too many attempts. Please wait a few minutes and try again.");
@@ -107,7 +111,7 @@ export function EmailOtpForm({
       startAuthProgress(address);
       setResendIn(45);
       toast(isResend ? "New code requested" : "Verification code requested", {
-        description: "If the email service is configured, a 6-digit code is on its way. It expires in 15 minutes.",
+        description: "If the email service is configured, a 6-digit code is on its way. It expires in 2 minutes.",
       });
     } catch (err) {
       setError(authErrorMessage(err, "send"));
@@ -147,14 +151,22 @@ export function EmailOtpForm({
     <div className={cn("space-y-5", className)}>
       <div>
         <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-primary">
-          {step === "email" ? "Secure sign in" : "Check your inbox"}
+          {step === "email"
+            ? mode === "signup"
+              ? "Secure account setup"
+              : "Secure sign in"
+            : "Check your inbox"}
         </p>
         <h1 className={cn("mt-2 font-display font-extrabold text-foreground", compact ? "text-2xl" : "text-3xl")}>
-          {step === "email" ? "Sign in to LifeLink" : "Enter your code"}
+          {step === "email"
+            ? mode === "signup"
+              ? "Create your LifeLink account"
+              : "Sign in to LifeLink"
+            : "Enter your code"}
         </h1>
         {step === "code" && (
           <p className="mt-2 text-sm leading-6 text-muted-foreground">
-            We requested a 6-digit code for <strong className="text-foreground">{email}</strong>. Codes expire after 15 minutes.
+            We requested a 6-digit code for <strong className="text-foreground">{email}</strong>. Codes expire after 2 minutes.
           </p>
         )}
       </div>
@@ -202,14 +214,21 @@ export function EmailOtpForm({
               </p>
             ) : (
               <p id="otp-email-help" className="text-[11.5px] leading-5 text-muted-foreground">
-                Only registered accounts can sign in. Your email is used for security
-                codes and request updates.
+                {mode === "signup"
+                  ? "Enter your email. We will send a 6-digit code to verify it and create your account."
+                  : isOnboardingReturn
+                    ? "Enter your email. New and existing accounts can continue to hospital onboarding here."
+                    : "Only registered accounts can sign in. Your email is used for security codes and request updates."}
               </p>
             )}
           </div>
           <Button type="submit" className="h-11 w-full gap-2" disabled={busy}>
             {busy ? <Loader2 className="size-4 animate-spin" /> : <ArrowRight className="size-4" />}
-            {busy ? "Sending your code…" : "Send sign-in code"}
+            {busy
+              ? "Sending your code…"
+              : mode === "signup"
+                ? "Send verification code"
+                : "Send sign-in code"}
           </Button>
           {busy && (
             <div
@@ -246,14 +265,28 @@ export function EmailOtpForm({
           {mode === "signin" ? (
             <p className="text-center text-[12px] text-muted-foreground">
               New to LifeLink?{" "}
-              <Link to="/signup" className="font-semibold text-primary hover:underline">
+              <Link
+                to={
+                  isOnboardingReturn
+                    ? `/auth?returnTo=${encodeURIComponent(redirectTo)}`
+                    : "/signup"
+                }
+                className="font-semibold text-primary hover:underline"
+              >
                 Create an account
               </Link>
             </p>
           ) : (
             <p className="text-center text-[12px] text-muted-foreground">
               Already registered?{" "}
-              <Link to="/login" className="font-semibold text-primary hover:underline">
+              <Link
+                to={
+                  redirectTo.startsWith("/") && redirectTo !== "/dashboard"
+                    ? `/login?returnTo=${encodeURIComponent(redirectTo)}`
+                    : "/login"
+                }
+                className="font-semibold text-primary hover:underline"
+              >
                 Sign in instead
               </Link>
             </p>
@@ -315,7 +348,7 @@ export function EmailOtpForm({
             </button>
           </div>
           <p className="text-center text-[11.5px] leading-5 text-muted-foreground">
-            The code is valid for 15 minutes and works once.{" "}
+            The code is valid for 2 minutes and works once.{" "}
             <Link to="/forgot-password" className="font-semibold text-primary hover:underline">
               Recover access
             </Link>

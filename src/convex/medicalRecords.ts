@@ -382,7 +382,7 @@ export const getMedicalRecordUrl = mutation({
 
     if (!meta.donorUserId) throw new Error("Document metadata is incomplete.");
     const donor = await getDonorProfile(ctx, meta.donorUserId);
-    if (!donor) throw new Error("Donor profile not found.");
+    if (!donor) throw new Error("Member profile not found.");
 
     const organizationId = user.organizationId as Id<"organizations"> | undefined;
 
@@ -423,7 +423,7 @@ export const grantHospitalMedicalConsent = mutation({
   handler: async (ctx, args) => {
     const user = await requireRole(ctx, ["community", "donor"]);
     const donor = await getDonorProfile(ctx, user._id);
-    if (!donor) throw new Error("Donor profile not found.");
+    if (!donor) throw new Error("Member profile not found.");
     if (donor.userId !== user._id) throw new Error("That donor profile does not belong to you.");
 
     const hospital = await ctx.db.get(args.hospitalOrgId);
@@ -493,7 +493,7 @@ export const revokeMedicalConsent = mutation({
   handler: async (ctx, args) => {
     const user = await requireRole(ctx, ["community", "donor"]);
     const donor = await getDonorProfile(ctx, user._id);
-    if (!donor) throw new Error("Donor profile not found.");
+    if (!donor) throw new Error("Member profile not found.");
     if (donor.userId !== user._id) throw new Error("That donor profile does not belong to you.");
 
     const hospital = await ctx.db.get(args.hospitalOrgId);

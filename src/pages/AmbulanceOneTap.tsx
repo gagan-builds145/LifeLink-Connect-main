@@ -1,6 +1,7 @@
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
+import { MapPanel, MapWorkspace } from "@/components/lifelink/MapWorkspace";
 import { NetworkMap, type NetworkMapPoint } from "@/components/lifelink/NetworkMap";
 import { useAuth } from "@/hooks/use-auth";
 import {
@@ -343,6 +344,425 @@ export function AmbulanceOneTap() {
       ]
     : [];
 
+  if (view === "discovery" || view === "tracking") {
+    return (
+      <main className="relative h-[100dvh] min-h-[560px] w-full overflow-hidden bg-background text-foreground">
+        <MapWorkspace
+          label="Emergency ambulance map"
+          map={
+            view === "discovery" && coords ? (
+              <NetworkMap
+                points={discoveryPoints}
+                groupDuplicateLocations
+                legend={[
+                  { color: "#0f766e", label: "Your pickup" },
+                  { color: "#dc2626", label: "Available ambulance", shape: "dot" },
+                ]}
+                legendNote="Approved, online, available vehicles with a current GPS fix within the discovery radius."
+              />
+            ) : (
+              <NetworkMap
+                points={trackingPoints}
+                groupDuplicateLocations
+                legend={[
+                  { color: "#0f766e", label: "Your pickup" },
+                  { color: "#16a34a", label: "Live ambulance" },
+                ]}
+                legendNote="No vehicle is displayed as dispatched before acceptance."
+              />
+            )
+          }
+        >
+          <MapPanel
+            title={view === "tracking" ? "Ambulance request live" : countLabel}
+            subtitle="One-tap emergency request · live network"
+            icon={Siren}
+            side="left"
+          >
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Button asChild variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-[11px]">
+                  <Link to="/community/dashboard">
+                    <ArrowLeft className="size-3.5" /> Dashboard
+                  </Link>
+                </Button>
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/25 bg-primary/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.12em] text-primary">
+                  <Siren className="size-3" /> Emergency transport
+                </span>
+              </div>
+
+              {view === "discovery" && coords ? (
+                <div className="space-y-3">
+                  {error && (
+                    <p
+                      role="alert"
+                      className="rounded-xl border border-destructive/25 bg-destructive/5 px-3 py-2.5 text-[11px] leading-5 text-destructive"
+                    >
+                      {error.message}
+                    </p>
+                  )}
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-[9.5px] font-bold uppercase tracking-[0.16em] text-muted-foreground">
+                      Live network
+                    </p>
+                    <span className="rounded-full border border-teal-200 bg-teal-50 px-2.5 py-1 text-[9.5px] font-bold uppercase tracking-[0.1em] text-teal-800">
+                      GPS ±{Math.round(coords.accuracy)} m
+                    </span>
+                  </div>
+                  <p className="font-display text-xl font-extrabold leading-tight">
+                    {nearbyCount === undefined
+                      ? "Checking nearby ambulances…"
+                      : nearbyCount === 0
+                        ? "No available ambulances nearby."
+                        : `${nearbyCount} ambulance${nearbyCount === 1 ? "" : "s"} nearby`}
+                  </p>
+                  <p className="text-[11px] leading-5 text-muted-foreground">
+                    {nearbyCount === 0
+                      ? "We are searching for an eligible provider. You can still open a request so the network can re-match automatically."
+                      : "Approved, online, available vehicles with a current GPS fix within the discovery radius."}
+                  </p>
+
+                  <div className="flex flex-col gap-2">
+                    <Button
+                      className="h-11 w-full gap-2 text-[13px]"
+                      onClick={() => void requestAmbulance()}
+                      disabled={nearby === undefined}
+                    >
+                      {nearby === undefined ? (
+                        <Loader2 className="size-4 animate-spin" />
+                      ) : (
+                        <Siren className="size-4" />
+                      )}
+                      {nearby === undefined
+                        ? "Checking network…"
+                        : nearbyCount === 0
+                          ? "Request ambulance anyway"
+                          : "Book nearest ambulance"}
+                    </Button>
+                    <Button variant="outline" className="h-10 w-full gap-1.5" onClick={acquire}>
+                      <RefreshCw className="size-4" /> Refresh GPS
+                    </Button>
+                  </div>
+                  <p className="text-[10px] leading-4 text-muted-foreground">
+                    One action creates the request. No destination, patient, age or blood-group
+                    fields. Assignment is confirmed only after the provider accepts.
+                  </p>
+
+                  {nearby && nearby.length > 0 && (
+                    <div className="space-y-2">
+                      <p className="text-[9.5px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
+                        Nearby ambulances
+                      </p>
+                      {nearby.slice(0, 4).map((ambulance) => (
+                        <div
+                          key={ambulance.id}
+                          className="rounded-xl border border-border bg-background/70 p-3"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="text-[12px] font-bold">
+                              {ambulance.registrationNumber}
+                            </p>
+                            <span className="text-[11px] font-bold text-primary">
+                              {ambulance.distanceKm} km
+                            </span>
+                          </div>
+                          <p className="mt-0.5 text-[10.5px] text-muted-foreground">
+                            {AMBULANCE_TYPE_LABELS[ambulance.type]} · {ambulance.model}
+                          </p>
+                          <p className="mt-1 text-[9.5px] text-muted-foreground">
+                            Live GPS {formatRelative(ambulance.lastLocationAt)}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {booking === undefined ? (
+                    <div className="flex items-center justify-center gap-2 rounded-xl border border-border bg-background/60 py-10 text-[12px] text-muted-foreground">
+                      <Loader2 className="size-4 animate-spin" /> Loading booking…
+                    </div>
+                  ) : booking === null ? (
+                    <div className="rounded-xl border border-border bg-background/60 p-5 text-center text-[12px] text-muted-foreground">
+                      This booking is no longer available to this account.
+                    </div>
+                  ) : (
+                    <>
+                      <div className="rounded-xl border border-border bg-background/60 p-3.5">
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div>
+                            <p className="text-[9.5px] font-bold uppercase tracking-[0.16em] text-muted-foreground">
+                              Booking reference
+                            </p>
+                            <p className="mt-0.5 font-display text-xl font-extrabold">
+                              {booking.bookingRef}
+                            </p>
+                          </div>
+                          <span
+                            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-bold ${terminal ? "bg-muted text-muted-foreground" : "bg-primary/10 text-primary"}`}
+                          >
+                            <span
+                              className={
+                                terminal
+                                  ? "size-1.5 rounded-full bg-muted-foreground"
+                                  : "eresp-live-dot size-1.5 rounded-full bg-primary"
+                              }
+                            />
+                            {AMBULANCE_STATUS_LABELS[status ?? "requested"]}
+                          </span>
+                        </div>
+
+                        {note && (
+                          <p className="mt-3 rounded-xl border border-amber-300/70 bg-amber-50/70 p-2.5 text-[11px] leading-5 text-amber-950">
+                            {note}
+                          </p>
+                        )}
+                        {status === "searching" && (
+                          <p className="mt-3 flex items-start gap-2 rounded-xl border border-border bg-muted/30 p-2.5 text-[11px] leading-5 text-muted-foreground">
+                            <Radio className="mt-0.5 size-3.5 shrink-0 animate-pulse text-primary" />
+                            {booking.rematchAttempts > 0
+                              ? `Continuing to search. The network has been re-checked ${booking.rematchAttempts} time${booking.rematchAttempts === 1 ? "" : "s"}.`
+                              : "Your request is open on the network. No approved ambulance is currently available; the status updates when one is requested."}
+                          </p>
+                        )}
+                        {status === "requested" && assignment && (
+                          <p className="mt-2 rounded-xl border border-primary/25 bg-primary/5 p-2.5 text-[11px] leading-5">
+                            An ambulance has been requested and is awaiting provider acceptance. It
+                            is not assigned or dispatched yet.
+                          </p>
+                        )}
+                        {status === "searching" && assignment && (
+                          <p className="mt-2 rounded-xl border border-primary/25 bg-primary/5 p-2.5 text-[11px] leading-5">
+                            A newly available ambulance has been requested. Waiting for provider
+                            acceptance before tracking begins.
+                          </p>
+                        )}
+
+                        <div className="mt-3 grid gap-2">
+                          <InfoRow
+                            icon={MapPin}
+                            label="Pickup"
+                            value={`${booking.pickupLat.toFixed(5)}, ${booking.pickupLng.toFixed(5)}`}
+                          />
+                          <InfoRow
+                            icon={Clock3}
+                            label="Requested"
+                            value={formatRelative(booking.requestedAt)}
+                          />
+                          {status === "searching" && booking.searchExpiresAt != null && (
+                            <InfoRow
+                              icon={Clock3}
+                              label="Searching until"
+                              value={new Date(booking.searchExpiresAt).toLocaleTimeString([], {
+                                hour: "2-digit",
+                                minute: "2-digit",
+                              })}
+                            />
+                          )}
+                        </div>
+
+                        {!terminal && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="mt-3 h-8 gap-1.5 text-muted-foreground"
+                            disabled={cancelling}
+                            onClick={async () => {
+                              if (!effectiveBookingId) return;
+                              setCancelling(true);
+                              try {
+                                await cancelBooking({
+                                  bookingId: effectiveBookingId,
+                                  reason: "Cancelled by the requester from one-tap tracking.",
+                                });
+                              } catch (err) {
+                                setNote(friendlyError(err, "Could not cancel the request."));
+                              } finally {
+                                setCancelling(false);
+                              }
+                            }}
+                          >
+                            {cancelling ? <Loader2 className="size-3.5 animate-spin" /> : null}
+                            Cancel request
+                          </Button>
+                        )}
+                        {terminal && (
+                          <div className="mt-3 rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-[11px] leading-5">
+                            <p className="font-bold">
+                              This request is closed:{" "}
+                              {AMBULANCE_STATUS_LABELS[status ?? "cancelled"]}
+                            </p>
+                            {booking.cancellationReason && (
+                              <p className="mt-1 text-muted-foreground">
+                                {booking.cancellationReason}
+                              </p>
+                            )}
+                            <Button size="sm" className="mt-2 h-8 gap-1.5" onClick={reset}>
+                              <RefreshCw className="size-3.5" /> Request a new ambulance
+                            </Button>
+                          </div>
+                        )}
+                      </div>
+
+                      {!terminal && (
+                        <div className="rounded-xl border border-border bg-background/60 p-3.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-muted-foreground">
+                              Journey status
+                            </p>
+                            {assigned && (
+                              <span
+                                className={`inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-[9.5px] font-bold ${fresh ? "bg-teal-50 text-teal-800" : "bg-amber-50 text-amber-800"}`}
+                              >
+                                <span
+                                  className={`size-1.5 rounded-full ${fresh ? "bg-teal-600" : "bg-amber-500"}`}
+                                />
+                                {fresh ? "Live GPS" : "Not live"}
+                              </span>
+                            )}
+                          </div>
+                          {!assigned ? (
+                            <p className="mt-2 rounded-xl border border-border bg-muted/30 p-3 text-[11px] leading-5 text-muted-foreground">
+                              The map will show the ambulance after a provider accepts. No vehicle
+                              is displayed as dispatched before acceptance.
+                            </p>
+                          ) : !hasLocation ? (
+                            <p className="mt-2 rounded-xl border border-amber-300/70 bg-amber-50/70 p-3 text-[11px] leading-5 text-amber-950">
+                              Live location temporarily unavailable. The assigned provider has not
+                              sent a GPS update yet; nothing is simulated.
+                            </p>
+                          ) : !fresh ? (
+                            <p className="mt-2 rounded-xl border border-amber-300/70 bg-amber-50/70 p-3 text-[11px] leading-5 text-amber-950">
+                              Live location temporarily unavailable. The last known position was
+                              updated{" "}
+                              {assignment?.lastLocationAt
+                                ? formatRelative(assignment.lastLocationAt)
+                                : "unknown"}{" "}
+                              and is no longer shown as live.
+                            </p>
+                          ) : (
+                            <p className="mt-2 flex items-start gap-2 rounded-xl border border-teal-200 bg-teal-50/70 p-2.5 text-[10.5px] leading-5 text-teal-950">
+                              <Navigation className="mt-0.5 size-3.5 shrink-0" />
+                              Last real provider update{" "}
+                              {assignment?.lastLocationAt
+                                ? formatRelative(assignment.lastLocationAt)
+                                : "—"}
+                              . A road route and reliable arrival time appear only when the
+                              provider's live data supports them.
+                            </p>
+                          )}
+                        </div>
+                      )}
+
+                      {!terminal && (
+                        <div className="rounded-xl border border-border bg-background/60 p-3.5">
+                          <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-muted-foreground">
+                            Response timeline
+                          </p>
+                          <ol className="mt-3 space-y-2.5">
+                            {TRIP_STEPS.map((stepDef, index) => {
+                              const done = index < step;
+                              const current = index === step && !terminal;
+                              return (
+                                <li key={stepDef.status} className="flex items-center gap-2.5">
+                                  <span
+                                    className={`flex size-6 shrink-0 items-center justify-center rounded-full border text-[9px] font-bold ${
+                                      done
+                                        ? "border-teal-600 bg-teal-600 text-white"
+                                        : current
+                                          ? "eresp-step-current border-primary bg-primary/10 text-primary"
+                                          : "border-border text-muted-foreground"
+                                    }`}
+                                  >
+                                    {done ? <Check className="size-3" /> : index + 1}
+                                  </span>
+                                  <span
+                                    className={`text-[11.5px] ${done || current ? "font-semibold" : "text-muted-foreground"}`}
+                                  >
+                                    {stepDef.label}
+                                  </span>
+                                  {current && (
+                                    <Loader2
+                                      className="ml-auto size-3 animate-spin text-primary"
+                                      aria-label="In progress"
+                                    />
+                                  )}
+                                </li>
+                              );
+                            })}
+                          </ol>
+                        </div>
+                      )}
+
+                      <div className="rounded-xl border border-border bg-background/60 p-3.5">
+                        <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-muted-foreground">
+                          {assigned
+                            ? "Assigned ambulance"
+                            : assignment
+                              ? "Requested provider"
+                              : "Assignment"}
+                        </p>
+                        {assignment ? (
+                          <div className="mt-3 space-y-2.5">
+                            <div className="flex items-start gap-3">
+                              <span className="flex size-10 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+                                <Truck className="size-5" />
+                              </span>
+                              <div>
+                                <p className="text-[12.5px] font-bold">
+                                  {assignment.registrationNumber} ·{" "}
+                                  {AMBULANCE_TYPE_LABELS[
+                                    assignment.type as keyof typeof AMBULANCE_TYPE_LABELS
+                                  ] ?? assignment.type}
+                                </p>
+                                <p className="text-[10.5px] text-muted-foreground">
+                                  {assignment.model}
+                                </p>
+                              </div>
+                            </div>
+                            {assigned && assignment.driverName ? (
+                              <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-muted/25 p-2.5 text-[11px]">
+                                <ShieldCheck className="size-3.5 text-teal-600" />
+                                <span className="font-semibold">{assignment.driverName}</span>
+                                {assignment.driverPhone && (
+                                  <a
+                                    href={`tel:${assignment.driverPhone}`}
+                                    className="ml-auto inline-flex items-center gap-1 font-semibold text-primary"
+                                  >
+                                    <Phone className="size-3" /> {assignment.driverPhone}
+                                  </a>
+                                )}
+                              </div>
+                            ) : (
+                              <p className="text-[11px] text-muted-foreground">
+                                Driver details appear only after the provider accepts.
+                              </p>
+                            )}
+                          </div>
+                        ) : (
+                          <p className="mt-2 flex items-start gap-2 text-[11px] leading-5 text-muted-foreground">
+                            <Radio className="mt-0.5 size-3.5 shrink-0" />
+                            No ambulance has accepted yet. Real assignment details will appear here.
+                          </p>
+                        )}
+                      </div>
+
+                      <p className="px-1 text-[9.5px] leading-5 text-muted-foreground">
+                        Destination coordination is handled by the assigned ambulance provider.
+                        LifeLink does not simulate vehicle movement or arrival estimates.
+                      </p>
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+          </MapPanel>
+        </MapWorkspace>
+      </main>
+    );
+  }
+
   return (
     <main className="min-h-screen bg-background text-foreground">
       <div className="mx-auto flex min-h-screen max-w-4xl flex-col px-4 py-5 sm:px-6">
@@ -365,11 +785,7 @@ export function AmbulanceOneTap() {
               One-tap request
             </p>
             <h1 className="mt-1 font-display text-2xl font-extrabold leading-tight sm:text-3xl">
-              {view === "tracking"
-                ? "Ambulance request live"
-                : view === "discovery"
-                  ? countLabel
-                  : "Request an ambulance"}
+              Request an ambulance
             </h1>
             <SirenAmbulance
               moving={view === "locating" || view === "creating" || status === "searching"}
@@ -466,308 +882,6 @@ export function AmbulanceOneTap() {
           </section>
         )}
 
-        {view === "discovery" && coords && (
-          <section className="mt-4 space-y-3">
-            {error && (
-              <p role="alert" className="rounded-2xl border border-destructive/25 bg-destructive/5 px-4 py-3 text-[11px] leading-5 text-destructive">
-                {error.message}
-              </p>
-            )}
-            <div className="rounded-3xl border border-border bg-card p-4 sm:p-5">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <p className="text-[9.5px] font-bold uppercase tracking-[0.16em] text-muted-foreground">
-                    Live network
-                  </p>
-                  <p className="mt-1 font-display text-2xl font-extrabold">
-                    {nearbyCount === undefined
-                      ? "Checking nearby ambulances…"
-                      : nearbyCount === 0
-                        ? "No available ambulances nearby."
-                        : `${nearbyCount} ambulance${nearbyCount === 1 ? "" : "s"} nearby`}
-                  </p>
-                  <p className="mt-1 text-[11px] leading-5 text-muted-foreground">
-                    {nearbyCount === 0
-                      ? "We are searching for an eligible provider. You can still open a request so the network can re-match automatically."
-                      : "Approved, online, available vehicles with a current GPS fix within the discovery radius."}
-                  </p>
-                </div>
-                <span className="rounded-full border border-teal-200 bg-teal-50 px-2.5 py-1 text-[9.5px] font-bold uppercase tracking-[0.1em] text-teal-800">
-                  GPS ±{Math.round(coords.accuracy)} m
-                </span>
-              </div>
-
-              <NetworkMap points={discoveryPoints} height={330} className="mt-4" groupDuplicateLocations legend={[
-                { color: "#0f766e", label: "Your pickup" },
-                { color: "#dc2626", label: "Available ambulance", shape: "dot" },
-              ]} />
-
-              <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center">
-                <Button
-                  className="h-11 flex-1 gap-2 text-[13px]"
-                  onClick={() => void requestAmbulance()}
-                  disabled={nearby === undefined}
-                >
-                  {nearby === undefined ? (
-                    <Loader2 className="size-4 animate-spin" />
-                  ) : (
-                    <Siren className="size-4" />
-                  )}
-                  {nearby === undefined
-                    ? "Checking network…"
-                    : nearbyCount === 0
-                      ? "Request ambulance anyway"
-                      : "Book nearest ambulance"}
-                </Button>
-                <Button variant="outline" className="h-11 gap-1.5" onClick={acquire}>
-                  <RefreshCw className="size-4" /> Refresh GPS
-                </Button>
-              </div>
-              <p className="mt-2 text-[10px] leading-4 text-muted-foreground">
-                One action creates the request. No destination, patient, age or blood-group fields.
-                Assignment is confirmed only after the provider accepts.
-              </p>
-            </div>
-
-            {nearby && nearby.length > 0 && (
-              <div className="grid gap-2 sm:grid-cols-2">
-                {nearby.slice(0, 4).map((ambulance) => (
-                  <div key={ambulance.id} className="rounded-2xl border border-border bg-card p-3.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="text-[12.5px] font-bold">
-                        {ambulance.registrationNumber}
-                      </p>
-                      <span className="text-[11px] font-bold text-primary">
-                        {ambulance.distanceKm} km
-                      </span>
-                    </div>
-                    <p className="mt-0.5 text-[10.5px] text-muted-foreground">
-                      {AMBULANCE_TYPE_LABELS[ambulance.type]} · {ambulance.model}
-                    </p>
-                    <p className="mt-1 text-[9.5px] text-muted-foreground">
-                      Live GPS {formatRelative(ambulance.lastLocationAt)}
-                    </p>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-        )}
-
-        {view === "tracking" && (
-          <section className="mt-4 flex flex-1 flex-col gap-3">
-            {booking === undefined ? (
-              <div className="flex items-center justify-center gap-2 rounded-3xl border border-border bg-card py-16 text-[12px] text-muted-foreground">
-                <Loader2 className="size-4 animate-spin" /> Loading booking…
-              </div>
-            ) : booking === null ? (
-              <div className="rounded-3xl border border-border bg-card p-6 text-center text-[12px] text-muted-foreground">
-                This booking is no longer available to this account.
-              </div>
-            ) : (
-              <>
-                <div className="rounded-3xl border border-border bg-card p-5">
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div>
-                      <p className="text-[9.5px] font-bold uppercase tracking-[0.16em] text-muted-foreground">
-                        Booking reference
-                      </p>
-                      <p className="mt-0.5 font-display text-xl font-extrabold">{booking.bookingRef}</p>
-                    </div>
-                    <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-bold ${terminal ? "bg-muted text-muted-foreground" : "bg-primary/10 text-primary"}`}>
-                      <span className={terminal ? "size-1.5 rounded-full bg-muted-foreground" : "eresp-live-dot size-1.5 rounded-full bg-primary"} />
-                      {AMBULANCE_STATUS_LABELS[status ?? "requested"]}
-                    </span>
-                  </div>
-
-                  {note && (
-                    <p className="mt-3 rounded-xl border border-amber-300/70 bg-amber-50/70 p-2.5 text-[11px] leading-5 text-amber-950">
-                      {note}
-                    </p>
-                  )}
-                  {status === "searching" && (
-                    <p className="mt-3 flex items-start gap-2 rounded-xl border border-border bg-muted/30 p-2.5 text-[11px] leading-5 text-muted-foreground">
-                      <Radio className="mt-0.5 size-3.5 shrink-0 animate-pulse text-primary" />
-                      {booking.rematchAttempts > 0
-                        ? `Continuing to search. The network has been re-checked ${booking.rematchAttempts} time${booking.rematchAttempts === 1 ? "" : "s"}.`
-                        : "Your request is open on the network. No approved ambulance is currently available; the status updates when one is requested."}
-                    </p>
-                  )}
-                  {status === "requested" && assignment && (
-                    <p className="mt-2 rounded-xl border border-primary/25 bg-primary/5 p-2.5 text-[11px] leading-5">
-                      An ambulance has been requested and is awaiting provider acceptance. It is
-                      not assigned or dispatched yet.
-                    </p>
-                  )}
-                  {status === "searching" && assignment && (
-                    <p className="mt-2 rounded-xl border border-primary/25 bg-primary/5 p-2.5 text-[11px] leading-5">
-                      A newly available ambulance has been requested. Waiting for provider
-                      acceptance before tracking begins.
-                    </p>
-                  )}
-
-                  <div className="mt-4 grid gap-2 sm:grid-cols-2">
-                    <InfoRow icon={MapPin} label="Pickup" value={`${booking.pickupLat.toFixed(5)}, ${booking.pickupLng.toFixed(5)}`} />
-                    <InfoRow icon={Clock3} label="Requested" value={formatRelative(booking.requestedAt)} />
-                    {status === "searching" && booking.searchExpiresAt != null && (
-                      <InfoRow icon={Clock3} label="Searching until" value={new Date(booking.searchExpiresAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} />
-                    )}
-                  </div>
-
-                  {!terminal && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="mt-3 h-8 gap-1.5 text-muted-foreground"
-                      disabled={cancelling}
-                      onClick={async () => {
-                        if (!effectiveBookingId) return;
-                        setCancelling(true);
-                        try {
-                          await cancelBooking({ bookingId: effectiveBookingId, reason: "Cancelled by the requester from one-tap tracking." });
-                        } catch (err) {
-                          setNote(friendlyError(err, "Could not cancel the request."));
-                        } finally {
-                          setCancelling(false);
-                        }
-                      }}
-                    >
-                      {cancelling ? <Loader2 className="size-3.5 animate-spin" /> : null}
-                      Cancel request
-                    </Button>
-                  )}
-                  {terminal && (
-                    <div className="mt-3 rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-[11px] leading-5">
-                      <p className="font-bold">This request is closed: {AMBULANCE_STATUS_LABELS[status ?? "cancelled"]}</p>
-                      {booking.cancellationReason && <p className="mt-1 text-muted-foreground">{booking.cancellationReason}</p>}
-                      <Button size="sm" className="mt-2 h-8 gap-1.5" onClick={reset}>
-                        <RefreshCw className="size-3.5" /> Request a new ambulance
-                      </Button>
-                    </div>
-                  )}
-                </div>
-
-                {!terminal && (
-                  <div className="rounded-3xl border border-border bg-card p-4 sm:p-5">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-muted-foreground">
-                        Live journey map
-                      </p>
-                      {assigned && (
-                        <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-[9.5px] font-bold ${fresh ? "bg-teal-50 text-teal-800" : "bg-amber-50 text-amber-800"}`}>
-                          <span className={`size-1.5 rounded-full ${fresh ? "bg-teal-600" : "bg-amber-500"}`} />
-                          {fresh ? "Live GPS" : "Not live"}
-                        </span>
-                      )}
-                    </div>
-                    <NetworkMap points={trackingPoints} height={300} className="mt-3" groupDuplicateLocations />
-                    {!assigned ? (
-                      <p className="mt-3 rounded-xl border border-border bg-muted/30 p-3 text-[11px] leading-5 text-muted-foreground">
-                        The map will show the ambulance after a provider accepts. No vehicle is
-                        displayed as dispatched before acceptance.
-                      </p>
-                    ) : !hasLocation ? (
-                      <p className="mt-3 rounded-xl border border-amber-300/70 bg-amber-50/70 p-3 text-[11px] leading-5 text-amber-950">
-                        Live location temporarily unavailable. The assigned provider has not sent a
-                        GPS update yet; nothing is simulated.
-                      </p>
-                    ) : !fresh ? (
-                      <p className="mt-3 rounded-xl border border-amber-300/70 bg-amber-50/70 p-3 text-[11px] leading-5 text-amber-950">
-                        Live location temporarily unavailable. The last known position was updated{" "}
-                        {assignment?.lastLocationAt ? formatRelative(assignment.lastLocationAt) : "unknown"} and is no
-                        longer shown as live.
-                      </p>
-                    ) : (
-                      <p className="mt-3 flex items-start gap-2 rounded-xl border border-teal-200 bg-teal-50/70 p-2.5 text-[10.5px] leading-5 text-teal-950">
-                        <Navigation className="mt-0.5 size-3.5 shrink-0" />
-                        Last real provider update{" "}
-                        {assignment?.lastLocationAt ? formatRelative(assignment.lastLocationAt) : "—"}. A road route and
-                        reliable arrival time appear only when the provider's live data supports them.
-                      </p>
-                    )}
-                  </div>
-                )}
-
-                {!terminal && (
-                  <div className="rounded-3xl border border-border bg-card p-5">
-                    <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-muted-foreground">
-                      Response timeline
-                    </p>
-                    <ol className="mt-3 space-y-2.5">
-                      {TRIP_STEPS.map((stepDef, index) => {
-                        const done = index < step;
-                        const current = index === step && !terminal;
-                        return (
-                          <li key={stepDef.status} className="flex items-center gap-2.5">
-                            <span className={`flex size-6 shrink-0 items-center justify-center rounded-full border text-[9px] font-bold ${
-                              done
-                                ? "border-teal-600 bg-teal-600 text-white"
-                                : current
-                                  ? "eresp-step-current border-primary bg-primary/10 text-primary"
-                                  : "border-border text-muted-foreground"
-                            }`}>
-                              {done ? <Check className="size-3" /> : index + 1}
-                            </span>
-                            <span className={`text-[11.5px] ${done || current ? "font-semibold" : "text-muted-foreground"}`}>
-                              {stepDef.label}
-                            </span>
-                            {current && <Loader2 className="ml-auto size-3 animate-spin text-primary" aria-label="In progress" />}
-                          </li>
-                        );
-                      })}
-                    </ol>
-                  </div>
-                )}
-
-                <div className="rounded-3xl border border-border bg-card p-5">
-                  <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-muted-foreground">
-                    {assigned ? "Assigned ambulance" : assignment ? "Requested provider" : "Assignment"}
-                  </p>
-                  {assignment ? (
-                    <div className="mt-3 space-y-2.5">
-                      <div className="flex items-start gap-3">
-                        <span className="flex size-10 items-center justify-center rounded-2xl bg-primary/10 text-primary">
-                          <Truck className="size-5" />
-                        </span>
-                        <div>
-                          <p className="text-[12.5px] font-bold">
-                            {assignment.registrationNumber} · {AMBULANCE_TYPE_LABELS[assignment.type as keyof typeof AMBULANCE_TYPE_LABELS] ?? assignment.type}
-                          </p>
-                          <p className="text-[10.5px] text-muted-foreground">{assignment.model}</p>
-                        </div>
-                      </div>
-                      {assigned && assignment.driverName ? (
-                        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-muted/25 p-2.5 text-[11px]">
-                          <ShieldCheck className="size-3.5 text-teal-600" />
-                          <span className="font-semibold">{assignment.driverName}</span>
-                          {assignment.driverPhone && (
-                            <a href={`tel:${assignment.driverPhone}`} className="ml-auto inline-flex items-center gap-1 font-semibold text-primary">
-                              <Phone className="size-3" /> {assignment.driverPhone}
-                            </a>
-                          )}
-                        </div>
-                      ) : (
-                        <p className="text-[11px] text-muted-foreground">
-                          Driver details appear only after the provider accepts.
-                        </p>
-                      )}
-                    </div>
-                  ) : (
-                    <p className="mt-2 flex items-start gap-2 text-[11px] leading-5 text-muted-foreground">
-                      <Radio className="mt-0.5 size-3.5 shrink-0" />
-                      No ambulance has accepted yet. Real assignment details will appear here.
-                    </p>
-                  )}
-                </div>
-
-                <p className="px-1 text-[9.5px] leading-5 text-muted-foreground">
-                  Destination coordination is handled by the assigned ambulance provider. LifeLink
-                  does not simulate vehicle movement or arrival estimates.
-                </p>
-              </>
-            )}
-          </section>
-        )}
       </div>
     </main>
   );

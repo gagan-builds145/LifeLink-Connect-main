@@ -11,19 +11,41 @@ export const listMine = query({
       .query("notifications")
       .withIndex("by_user", (q) => q.eq("userId", user._id))
       .collect();
+    const isSalaryNotification = (title: string, body: string) =>
+      /salary|payslip|paid via lifelink pay/i.test(`${title} ${body}`);
     return rows
       .sort((a, b) => b.createdAt - a.createdAt)
-      .slice(0, 40)
-      .map((n) => ({
-        _id: n._id,
-        title: n.title,
-        body: n.body,
-        kind: n.kind,
-        link: n.link ?? null,
-        requestId: n.requestId ?? null,
-        read: n.read,
-        createdAt: n.createdAt,
-      }));
+      .slice(0, 100)
+      .map((n) => {
+        if (isSalaryNotification(n.title, n.body)) {
+          return {
+            _id: n._id,
+            title: "Legacy salary record (payment not verified)",
+            body: "A historical salary record exists. No verified payment has been confirmed.",
+            kind: n.kind,
+            link: null,
+            requestId: n.requestId ?? null,
+            read: n.read,
+            createdAt: n.createdAt,
+            verified: false,
+            legacy: true,
+          };
+        }
+        // Mask any obvious financial or personal identifiers in generic notifications.
+        const safeBody = n.body
+          .replace(/\b\d{4,}\b/g, "[redacted]")
+          .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, "[redacted]");
+        return {
+          _id: n._id,
+          title: n.title,
+          body: safeBody,
+          kind: n.kind,
+          link: n.link ?? null,
+          requestId: n.requestId ?? null,
+          read: n.read,
+          createdAt: n.createdAt,
+        };
+      });
   },
 });
 

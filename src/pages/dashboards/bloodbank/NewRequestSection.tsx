@@ -18,9 +18,11 @@ export function NewRequestSection({
         The request is created against your verified blood bank organization and enters the common
         verification queue. Donors are invited through the same workflow hospitals use.
       </p>
-      <div className="mt-4 flex items-center gap-2 rounded-xl border border-teal-200 bg-teal-50/70 p-3 text-[11px] text-teal-900">
-        <Building2 className="size-4 shrink-0" />
-        Submitting as <strong>{org?.name}</strong> ({org?.orgId}) · {org?.city}
+      <div className="mt-4 flex items-start gap-2 rounded-xl border border-teal-200 bg-teal-50/70 p-3 text-[11px] text-teal-900">
+        <Building2 className="mt-0.5 size-4 shrink-0" />
+        <span className="min-w-0">
+          Submitting as <strong>{org?.name}</strong> ({org?.orgId}) · {org?.city}
+        </span>
       </div>
       <div className="mt-5">
         <RequestForm

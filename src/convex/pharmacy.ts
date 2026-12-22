@@ -2,13 +2,14 @@ import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import {
   audit,
+  getDonorProfile,
   notifyUser,
-  requireOrganization,
   requireRole,
   requireText,
   requireUser,
   rolesOf,
 } from "./lib/helpers";
+import { resolveAccountByIdentifier } from "./lib/memberIdentity";
 
 const MAX_ITEMS = 20;
 
@@ -90,7 +91,7 @@ export const myProfile = query({
 });
 
 /**
- * The pharmacy lookup. Typing a donor ID returns only the medicine receipts a
+ * The pharmacy lookup. Typing a member ID returns only the medicine receipts a
  * doctor sent for that donor: the medicine lines, the doctor, the hospital and
  * the date. No other donor record is read or returned.
  */
@@ -100,10 +101,26 @@ export const lookupReceipts = query({
     await requireRole(ctx, ["pharmacy", "admin"]);
     const donorId = args.donorId.trim().toUpperCase();
     if (donorId.length < 3) return { donorId, receipts: [] };
-    const receipts = await ctx.db
-      .query("medicineReceipts")
-      .withIndex("by_donor_id", (q) => q.eq("donorId", donorId))
-      .collect();
+    const resolved = await resolveAccountByIdentifier(ctx, donorId);
+    const donor = resolved ? await getDonorProfile(ctx, resolved.userId) : null;
+    const lookupIds = new Set(
+      [donorId, resolved?.matchedId, resolved?.memberId, resolved?.legacyId, donor?.donorId].filter(
+        (value): value is string => Boolean(value),
+      ),
+    );
+    const receipts = [];
+    const seenReceipts = new Set<string>();
+    for (const id of lookupIds) {
+      const found = await ctx.db
+        .query("medicineReceipts")
+        .withIndex("by_donor_id", (q) => q.eq("donorId", id))
+        .collect();
+      for (const row of found) {
+        if (seenReceipts.has(String(row._id))) continue;
+        seenReceipts.add(String(row._id));
+        receipts.push(row);
+      }
+    }
     const sorted = receipts.sort((a, b) => b.createdAt - a.createdAt);
     const rows = [];
     for (const receipt of sorted) {
@@ -122,34 +139,44 @@ export const lookupReceipts = query({
   },
 });
 
-/** A hospital doctor sends a medicine receipt for a donor. */
+/**
+ * A doctor sends a medicine prescription (receipt) for a donor.
+ *
+ * Only a doctor account can prescribe. The hospital cannot issue a medicine
+ * receipt; it only adds doctors and hospital-side details. The doctor's
+ * identity and active hospital come from their server-held doctor profile.
+ */
 export const issueReceipt = mutation({
   args: {
     donorId: v.string(),
-    doctorName: v.string(),
+    doctorName: v.optional(v.string()),
     doctorId: v.optional(v.string()),
     items: v.array(medicineItemValidator),
   },
   handler: async (ctx, args) => {
-    const user = await requireRole(ctx, ["hospital", "admin"]);
-    const org = await requireOrganization(ctx, user, ["hospital"]);
-    const donorId = args.donorId.trim().toUpperCase();
-    // Store the issuing doctor's ID when the hospital selected one of its doctors.
-    // A doctor account issuing its own receipt uses its active doctor ID.
-    let doctorId = args.doctorId?.trim() || undefined;
-    if (!doctorId) {
-      const profile = await ctx.db
-        .query("doctorProfiles")
-        .withIndex("by_user", (q) => q.eq("userId", user._id))
-        .collect();
-      const active = profile.find((row) => row.active) ?? profile[0];
-      if (active && active.hospitalOrgId === org._id) doctorId = active.doctorId;
+    const user = await requireRole(ctx, ["doctor"]);
+    const profiles = await ctx.db
+      .query("doctorProfiles")
+      .withIndex("by_user", (q) => q.eq("userId", user._id))
+      .collect();
+    const active = profiles.find((row) => row.active) ?? profiles[0];
+    if (!active) {
+      throw new Error("No hospital has added you as a doctor yet.");
     }
+    const org = await ctx.db.get(active.hospitalOrgId);
+    if (!org || org.type !== "hospital") {
+      throw new Error("Your active hospital is not available.");
+    }
+    const donorId = args.donorId.trim().toUpperCase();
+    const resolved = await resolveAccountByIdentifier(ctx, donorId);
     const donor = await ctx.db
       .query("donorProfiles")
       .withIndex("by_donor_id", (q) => q.eq("donorId", donorId))
       .first();
-    if (!donor) throw new Error("No donor has that LifeLink ID.");
+    const target = resolved ?? donor;
+    if (!target) throw new Error("No Member has that Member ID.");
+    const targetUserId = resolved?.userId ?? donor!.userId;
+    const storedDonorId = donor?.donorId ?? resolved?.memberId ?? donorId;
     if (args.items.length < 1 || args.items.length > MAX_ITEMS) {
       throw new Error(`Add between 1 and ${MAX_ITEMS} medicines.`);
     }
@@ -161,17 +188,17 @@ export const issueReceipt = mutation({
     }));
     const now = Date.now();
     const receiptId = await ctx.db.insert("medicineReceipts", {
-      donorId,
+      donorId: storedDonorId,
       hospitalOrgId: org._id,
       issuedByUserId: user._id,
-      doctorId,
-      doctorName: requireText(args.doctorName, "Doctor name", 2, 120),
+      doctorId: active.doctorId,
+      doctorName: active.fullName,
       items,
       createdAt: now,
     });
-    await notifyUser(ctx, donor.userId, {
-      title: "Medicine receipt sent to your pharmacy",
-      body: `${org.name} sent a medicine receipt for ${items.length} medicine(s). Your pharmacy can open it with your LifeLink ID.`,
+    await notifyUser(ctx, targetUserId, {
+      title: "Doctor sent a medicine prescription to your pharmacy",
+      body: `${active.fullName} at ${org.name} sent a medicine prescription for ${items.length} medicine(s). Your pharmacy can open it with your LifeLink ID.`,
       kind: "system",
       link: "/community/dashboard",
     });
@@ -180,7 +207,7 @@ export const issueReceipt = mutation({
       action: "medicine.receipt.issued",
       entityType: "medicineReceipt",
       entityId: String(receiptId),
-      detail: `Medicine receipt for ${donorId} with ${items.length} item(s).`,
+      detail: `Doctor ${active.doctorId} issued a medicine prescription for ${donorId} with ${items.length} item(s).`,
       organizationId: org._id,
     });
     return { receiptId, items: items.length };
@@ -204,7 +231,7 @@ export const myIssuedReceipts = query({
       hospitalCity: string | null;
       donorId: string;
       createdAt: number;
-      items: typeof profiles extends never ? never : any;
+      items: Array<{ name: string; dose: string; quantity: string; instructions?: string }>;
     }> = [];
     for (const profile of profiles) {
       const receipts = await ctx.db

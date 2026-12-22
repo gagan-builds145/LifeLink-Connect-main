@@ -1,0 +1,16 @@
+{
+  "candidate": "ann-donor-20261212-145501",
+  "active_after_review": "ann-donor-20261212-144816",
+  "decision": "rejected: no proven improvement over the active ANN",
+  "candidate_holdout_roc_auc": 0.7099,
+  "candidate_cv_roc_auc_mean": 0.5922,
+  "candidate_cv_roc_auc_std": 0.048,
+  "candidate_cv_folds": [0.5416, 0.6293, 0.5482, 0.6499],
+  "active_holdout_roc_auc": 0.7030,
+  "delta_holdout_auc": 0.0069,
+  "delta_holdout_auc_95ci": [-0.0344, 0.0459],
+  "bootstrap_draws_where_candidate_wins": 0.6425,
+  "validation_rows_auc_active": 0.6019,
+  "validation_rows_auc_candidate": 0.6012,
+  "note": "Same 180 holdout rows, paired bootstrap (2000 draws). The 0.0069 holdout gain is inside noise, and the candidate's cross-validated AUC (0.592) is far below its holdout score. The active artifact stays active."
+}

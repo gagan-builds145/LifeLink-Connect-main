@@ -59,7 +59,7 @@ export default function SignupPharmacy() {
         address: form.address,
       });
       toast.success("Pharmacy account created", {
-        description: "Open the dashboard and type a donor ID to see the medicine receipt.",
+        description: "Open the dashboard and type a member ID to see the medicine receipt.",
       });
       navigate("/pharmacy/dashboard", { replace: true });
     } catch (err) {

@@ -122,21 +122,21 @@ export function StatCard({
     amber: "bg-amber-50 text-amber-700",
   };
   return (
-    <div className={cn("rounded-2xl border border-border bg-card p-4", className)}>
-      <div className="flex items-start justify-between gap-3">
-        <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-muted-foreground">
+    <div className={cn("rounded-2xl border border-border bg-card p-3 sm:p-4", className)}>
+      <div className="flex items-start justify-between gap-2 sm:gap-3">
+        <p className="text-[9px] font-bold uppercase leading-4 tracking-[0.1em] text-muted-foreground sm:text-[10px] sm:tracking-[0.15em]">
           {label}
         </p>
         {Icon && (
-          <span className={cn("flex size-8 items-center justify-center rounded-xl", tones[tone])}>
-            <Icon className="size-4" />
+          <span className={cn("flex size-7 shrink-0 items-center justify-center rounded-lg sm:size-8 sm:rounded-xl", tones[tone])}>
+            <Icon className="size-3.5 sm:size-4" />
           </span>
         )}
       </div>
-      <p className="mt-3 font-display text-[26px] font-extrabold leading-none tracking-tight">
+      <p className="mt-2 font-display text-[22px] font-extrabold leading-none tracking-tight sm:mt-3 sm:text-[26px]">
         {value}
       </p>
-      {hint && <p className="mt-1.5 text-[11px] leading-5 text-muted-foreground">{hint}</p>}
+      {hint && <p className="mt-1 text-[10px] leading-4 text-muted-foreground sm:mt-1.5 sm:text-[11px] sm:leading-5">{hint}</p>}
     </div>
   );
 }

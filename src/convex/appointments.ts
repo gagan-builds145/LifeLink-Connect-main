@@ -186,6 +186,45 @@ function arrivalSentence(info: ArrivalInfo): string {
 }
 
 /**
+ * Lightweight hospital name suggestions for the donor search bar. Returns
+ * only verified hospitals that match the typed text (name, city or area).
+ */
+export const suggestHospitals = query({
+  args: { search: v.string() },
+  handler: async (ctx, args) => {
+    await requireUser(ctx);
+    const term = args.search.trim().toLowerCase();
+    const publicSettings = await ctx.db.query("hospitalPublicSettings").collect();
+    const hiddenOrgs = new Set(
+      publicSettings.filter((row) => row.listed === false).map((row) => String(row.organizationId)),
+    );
+    const rows = (await ctx.db.query("organizations").collect())
+      .filter((o) => o.type === "hospital" && o.status === "verified")
+      .filter((o) => !hiddenOrgs.has(String(o._id)))
+      .filter((o) =>
+        term.length === 0
+          ? true
+          : o.name.toLowerCase().includes(term) ||
+            o.city.toLowerCase().includes(term) ||
+            (o.area ?? "").toLowerCase().includes(term),
+      )
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .slice(0, 8);
+    const out = [];
+    for (const org of rows) {
+      out.push({
+        organizationId: org._id,
+        name: org.name,
+        city: org.city,
+        area: org.area ?? null,
+        photoUrl: org.photoStorageId ? await ctx.storage.getUrl(org.photoStorageId) : null,
+      });
+    }
+    return out;
+  },
+});
+
+/**
  * Verified hospitals with their day's token numbers and the donor's own turn,
  * for the donor search.
  */
@@ -202,8 +241,13 @@ export const searchHospitals = query({
     const donor = await getDonorProfile(ctx, user._id);
     const date = args.date && /^\d{4}-\d{2}-\d{2}$/.test(args.date) ? args.date : istToday();
     const term = (args.search ?? "").trim().toLowerCase();
+    const publicSettings = await ctx.db.query("hospitalPublicSettings").collect();
+    const hiddenOrgs = new Set(
+      publicSettings.filter((row) => row.listed === false).map((row) => String(row.organizationId)),
+    );
     const hospitals = (await ctx.db.query("organizations").collect())
       .filter((o) => o.type === "hospital" && o.status === "verified")
+      .filter((o) => !hiddenOrgs.has(String(o._id)))
       .filter((o) =>
         term
           ? o.name.toLowerCase().includes(term) ||
@@ -262,11 +306,85 @@ export const searchHospitals = query({
   },
 });
 
+/** One hospital's token board for a day, used by the hospital page after search. */
+export const hospitalDayBoard = query({
+  args: {
+    organizationId: v.id("organizations"),
+    date: v.optional(v.string()),
+    lat: v.optional(v.number()),
+    lng: v.optional(v.number()),
+  },
+  handler: async (ctx, args) => {
+    const user = await requireUser(ctx);
+    const donor = await getDonorProfile(ctx, user._id);
+    const hospital = await ctx.db.get(args.organizationId);
+    if (!hospital || hospital.type !== "hospital" || hospital.status !== "verified") {
+      return null;
+    }
+    const publicSettings = await ctx.db
+      .query("hospitalPublicSettings")
+      .withIndex("by_organization", (q) => q.eq("organizationId", hospital._id))
+      .first();
+    if (publicSettings && publicSettings.listed === false) return null;
+    const date = args.date && /^\d{4}-\d{2}-\d{2}$/.test(args.date) ? args.date : istToday();
+    const setting = await ctx.db
+      .query("hospitalTokenSettings")
+      .withIndex("by_organization", (q) => q.eq("organizationId", hospital._id))
+      .first();
+    const total = setting?.tokensPerDay ?? 0;
+    const booked = await bookedCount(ctx, hospital._id, date);
+    const mine = await ctx.db
+      .query("hospitalAppointments")
+      .withIndex("by_user", (q) => q.eq("userId", user._id))
+      .collect();
+    const active = mine.find(
+      (a) => a.organizationId === hospital._id && a.date === date && a.status === "booked",
+    );
+    const service = await serviceTime(ctx, hospital._id, date);
+    const live = browserPoint(args.lat, args.lng);
+    const distanceKm = donorDistanceKm(donor?.city, hospital, live);
+    return {
+      date,
+      organizationId: hospital._id,
+      name: hospital.name,
+      city: hospital.city,
+      area: hospital.area ?? null,
+      phone: hospital.phone,
+      tokensPerDay: total,
+      tokensBooked: booked,
+      tokensLeft: Math.max(0, total - booked),
+      requirements: setting?.requirements ?? null,
+      myTokenNumber: active?.tokenNumber ?? null,
+      myTokenLabel: active ? ordinal(active.tokenNumber) : null,
+      myArrival: active
+        ? arrivalFor({
+            tokenNumber: active.tokenNumber,
+            startTime: setting?.startTime,
+            service,
+            distanceKm,
+          })
+        : null,
+      distanceKm,
+      usedBrowserLocation: live != null,
+      serviceMinutes: service.minutes,
+      serviceFromData: service.fromData,
+      open: total > 0,
+    };
+  },
+});
+
 export const myAppointments = query({
   args: {},
   handler: async (ctx) => {
     const user = await requireUser(ctx);
     const donor = await getDonorProfile(ctx, user._id);
+    const memberProfile = donor
+      ? null
+      : await ctx.db
+          .query("memberProfiles")
+          .withIndex("by_user", (q) => q.eq("userId", user._id))
+          .unique();
+    const patientCity = donor?.city ?? memberProfile?.district ?? user.city;
     const rows = await ctx.db
       .query("hospitalAppointments")
       .withIndex("by_user", (q) => q.eq("userId", user._id))
@@ -299,7 +417,7 @@ export const myAppointments = query({
                 tokenNumber: row.tokenNumber,
                 startTime: setting?.startTime,
                 service,
-                distanceKm: row.distanceKm ?? donorDistanceKm(donor?.city, org),
+                distanceKm: row.distanceKm ?? donorDistanceKm(patientCity, org),
               })
             : null,
       });
@@ -324,9 +442,17 @@ export const book = mutation({
   handler: async (ctx, args) => {
     const user = await requireUser(ctx);
     const donor = await getDonorProfile(ctx, user._id);
-    if (!donor) {
-      throw new Error("Add a donor profile before you book a hospital appointment.");
+    const memberProfile = donor
+      ? null
+      : await ctx.db
+          .query("memberProfiles")
+          .withIndex("by_user", (q) => q.eq("userId", user._id))
+          .unique();
+    if (!donor && !memberProfile) {
+      throw new Error("Complete your Member profile before you book a hospital appointment.");
     }
+    const patientName = donor?.fullName ?? memberProfile?.fullName ?? user.name ?? "Member";
+    const patientCity = donor?.city ?? memberProfile?.district ?? user.city;
     const hospital = await ctx.db.get(args.organizationId);
     if (!hospital || hospital.type !== "hospital" || hospital.status !== "verified") {
       throw new Error("That hospital is not available for appointments.");
@@ -356,11 +482,11 @@ export const book = mutation({
     const live = browserPoint(args.lat, args.lng);
     // The point is used here only. What is stored is the distance it gives, so
     // no precise location data reaches the database.
-    const distanceKm = donorDistanceKm(donor.city, hospital, live);
+    const distanceKm = donorDistanceKm(patientCity, hospital, live);
     const appointmentId = await ctx.db.insert("hospitalAppointments", {
       organizationId: hospital._id,
       userId: user._id,
-      donorProfileId: donor._id,
+      donorProfileId: donor?._id,
       date,
       tokenNumber,
       status: "booked",
@@ -395,7 +521,7 @@ export const book = mutation({
 
     await notifyOrganization(ctx, hospital._id, {
       title: `Appointment token ${label} booked`,
-      body: `${donor.fullName} (${donor.bloodGroup}) booked token ${label} for ${formatIstDay(date)}. Expected turn ${arrival.turnAt}.`,
+      body: `${patientName} booked token ${label} for ${formatIstDay(date)}. Expected turn ${arrival.turnAt}.`,
       kind: "system",
       link: "/hospital/dashboard",
     });

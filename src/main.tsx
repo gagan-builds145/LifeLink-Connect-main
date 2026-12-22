@@ -3,6 +3,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { RequireAuth } from "@/components/RequireAuth";
 import { SectionErrorBoundary } from "@/components/lifelink/SectionErrorBoundary";
 import { RequireRole } from "@/components/lifelink/RequireRole";
+import { RequireOrgPermission } from "@/components/RequireOrgPermission";
 import { VlyToolbar } from "../vly-toolbar-readonly.tsx";
 import { ConvexAuthProvider } from "@convex-dev/auth/react";
 import { ConvexReactClient } from "convex/react";
@@ -20,14 +21,34 @@ const AuthPage = lazy(() => import("./pages/Auth.tsx"));
 const ForgotPassword = lazy(() => import("./pages/ForgotPassword.tsx"));
 const SignupRole = lazy(() => import("./pages/SignupRole.tsx"));
 const SignupDonor = lazy(() => import("./pages/signup/SignupDonor.tsx"));
+const MemberPhotoPage = lazy(() => import("./pages/signup/MemberPhotoPage.tsx"));
+const MemberSettingsPage = lazy(() => import("./pages/MemberSettingsPage.tsx"));
+const MemberChangePasswordPage = lazy(() => import("./pages/MemberChangePasswordPage.tsx"));
+const MemberChangeEmailPage = lazy(() => import("./pages/MemberChangeEmailPage.tsx"));
+const MemberEditProfilePage = lazy(() => import("./pages/MemberEditProfilePage.tsx"));
+const MemberNotificationsPage = lazy(() => import("./pages/MemberNotificationsPage.tsx"));
+const MemberHelpSupportPage = lazy(() => import("./pages/MemberHelpSupportPage.tsx"));
+const MemberAboutLifeLinkPage = lazy(() => import("./pages/MemberAboutLifeLinkPage.tsx"));
+const MemberPrescriptionsPage = lazy(() => import("./pages/MemberPrescriptionsPage.tsx"));
+const MemberBillsPage = lazy(() => import("./pages/MemberBillsPage.tsx"));
+const MemberReportsPage = lazy(() => import("./pages/MemberReportsPage.tsx"));
+const MemberDonationsPage = lazy(() => import("./pages/MemberDonationsPage.tsx"));
+const MemberBloodTestsPage = lazy(() => import("./pages/MemberBloodTestsPage.tsx"));
 const SignupRequestor = lazy(() => import("./pages/signup/SignupRequestor.tsx"));
 const SignupRedCross = lazy(() => import("./pages/signup/SignupRedCross.tsx"));
-const SignupHospital = lazy(() => import("./pages/signup/SignupHospital.tsx"));
 const SignupGuardian = lazy(() => import("./pages/signup/SignupGuardian.tsx"));
 const GuardianDashboard = lazy(() => import("./pages/GuardianDashboard.tsx"));
 const SignupPharmacy = lazy(() => import("./pages/signup/SignupPharmacy.tsx"));
 const PharmacyDashboard = lazy(() => import("./pages/PharmacyDashboard.tsx"));
 const DoctorDashboard = lazy(() => import("./pages/DoctorDashboard.tsx"));
+const StaffDashboard = lazy(() => import("./pages/StaffDashboard.tsx"));
+const FamilyPage = lazy(() => import("./pages/FamilyPage.tsx"));
+const HospitalAdminDashboard = lazy(() => import("./pages/dashboards/HospitalAdminDashboard.tsx"));
+const HospitalOnboardingPage = lazy(() => import("./pages/hospital/HospitalOnboardingPage.tsx"));
+const HospitalCommandCenterPage = lazy(() => import("./pages/hospital/HospitalCommandCenterPage.tsx"));
+const DepartmentLoginPage = lazy(() => import("./pages/department/DepartmentLoginPage.tsx"));
+const DepartmentDashboardPage = lazy(() => import("./pages/department/DepartmentDashboardPage.tsx"));
+const PayrollEntryPage = lazy(() => import("./pages/PayrollEntryPage.tsx"));
 const GuardianOnboarding = lazy(() => import("./pages/GuardianOnboarding.tsx"));
 const AmbulanceBooking = lazy(() => import("./pages/AmbulanceBooking.tsx"));
 const DashboardRedirect = lazy(() => import("./pages/DashboardRedirect.tsx"));
@@ -35,7 +56,6 @@ const CommunityDashboard = lazy(() => import("./pages/dashboards/CommunityDashbo
 const DonorDashboard = lazy(() => import("./pages/dashboards/DonorDashboard.tsx"));
 const RequestorDashboard = lazy(() => import("./pages/dashboards/RequestorDashboard.tsx"));
 const RedCrossDashboard = lazy(() => import("./pages/dashboards/RedCrossDashboard.tsx"));
-const HospitalDashboard = lazy(() => import("./pages/dashboards/HospitalDashboard.tsx"));
 const RequestDetail = lazy(() => import("./pages/RequestDetail.tsx"));
 const SupplyCommand = lazy(() => import("./pages/SupplyCommand.tsx"));
 const DroneOps = lazy(() => import("./pages/DroneOps.tsx"));
@@ -320,12 +340,361 @@ createRoot(document.getElementById("root")!).render(
               <Route path="/login" element={<AuthPage redirectAfterAuth="/dashboard" />} />
               <Route path="/forgot-password" element={<ForgotPassword />} />
               <Route path="/signup" element={<SignupRole />} />
-              {/* The donor role goes straight to its profile form. */}
-              <Route path="/signup/community" element={<Navigate to="/signup/donor" replace />} />
-              <Route path="/signup/donor" element={<SignupDonor />} />
+              {/* Member registration starts with email OTP verification. */}
+              <Route path="/signup/community" element={<Navigate to="/signup/member" replace />} />
+              <Route path="/signup/donor" element={<Navigate to="/signup/member" replace />} />
+              <Route path="/signup/member" element={<SignupDonor />} />
+              <Route path="/signup/member/photo" element={<MemberPhotoPage />} />
+              <Route
+                path="/settings"
+                element={
+                  <RequireAuth
+                    redirectImmediately
+                    title="Sign in to open Member Settings"
+                    description="Manage your Member Profile, password, email and role options."
+                  >
+                    <RequireRole
+                      roles={[
+                        "community",
+                        "donor",
+                        "requestor",
+                        "member",
+                        "doctor",
+                        "nurse",
+                        "ward_boy",
+                        "administrative_staff",
+                        "technical_staff",
+                        "common_staff",
+                        "guardian",
+                      ]}
+                    >
+                      <MemberSettingsPage />
+                    </RequireRole>
+                  </RequireAuth>
+                }
+              />
+              <Route
+                path="/settings/password"
+                element={
+                  <RequireAuth
+                    redirectImmediately
+                    title="Sign in to open Member Settings"
+                    description="Manage your Member Profile, password, email and role options."
+                  >
+                    <RequireRole
+                      roles={[
+                        "community",
+                        "donor",
+                        "requestor",
+                        "member",
+                        "doctor",
+                        "nurse",
+                        "ward_boy",
+                        "administrative_staff",
+                        "technical_staff",
+                        "common_staff",
+                        "guardian",
+                      ]}
+                    >
+                      <MemberChangePasswordPage />
+                    </RequireRole>
+                  </RequireAuth>
+                }
+              />
+              <Route
+                path="/settings/email"
+                element={
+                  <RequireAuth
+                    redirectImmediately
+                    title="Sign in to open Member Settings"
+                    description="Manage your Member Profile, password, email and role options."
+                  >
+                    <RequireRole
+                      roles={[
+                        "community",
+                        "donor",
+                        "requestor",
+                        "member",
+                        "doctor",
+                        "nurse",
+                        "ward_boy",
+                        "administrative_staff",
+                        "technical_staff",
+                        "common_staff",
+                        "guardian",
+                      ]}
+                    >
+                      <MemberChangeEmailPage />
+                    </RequireRole>
+                  </RequireAuth>
+                }
+              />
+              <Route
+                path="/settings/profile"
+                element={
+                  <RequireAuth
+                    redirectImmediately
+                    title="Sign in to open Member Settings"
+                    description="Manage your Member Profile, password, email and role options."
+                  >
+                    <RequireRole
+                      roles={[
+                        "community",
+                        "donor",
+                        "requestor",
+                        "member",
+                        "doctor",
+                        "nurse",
+                        "ward_boy",
+                        "administrative_staff",
+                        "technical_staff",
+                        "common_staff",
+                        "guardian",
+                      ]}
+                    >
+                      <MemberEditProfilePage />
+                    </RequireRole>
+                  </RequireAuth>
+                }
+              />
+              <Route
+                path="/settings/notifications"
+                element={
+                  <RequireAuth
+                    redirectImmediately
+                    title="Sign in to open Member Settings"
+                    description="Manage your Member Profile, password, email and role options."
+                  >
+                    <RequireRole
+                      roles={[
+                        "community",
+                        "donor",
+                        "requestor",
+                        "member",
+                        "doctor",
+                        "nurse",
+                        "ward_boy",
+                        "administrative_staff",
+                        "technical_staff",
+                        "common_staff",
+                        "guardian",
+                      ]}
+                    >
+                      <MemberNotificationsPage />
+                    </RequireRole>
+                  </RequireAuth>
+                }
+              />
+              <Route
+                path="/settings/help"
+                element={
+                  <RequireAuth
+                    redirectImmediately
+                    title="Sign in to open Member Settings"
+                    description="Manage your Member Profile, password, email and role options."
+                  >
+                    <RequireRole
+                      roles={[
+                        "community",
+                        "donor",
+                        "requestor",
+                        "member",
+                        "doctor",
+                        "nurse",
+                        "ward_boy",
+                        "administrative_staff",
+                        "technical_staff",
+                        "common_staff",
+                        "guardian",
+                      ]}
+                    >
+                      <MemberHelpSupportPage />
+                    </RequireRole>
+                  </RequireAuth>
+                }
+              />
+              <Route
+                path="/settings/about"
+                element={
+                  <RequireAuth
+                    redirectImmediately
+                    title="Sign in to open Member Settings"
+                    description="Manage your Member Profile, password, email and role options."
+                  >
+                    <RequireRole
+                      roles={[
+                        "community",
+                        "donor",
+                        "requestor",
+                        "member",
+                        "doctor",
+                        "nurse",
+                        "ward_boy",
+                        "administrative_staff",
+                        "technical_staff",
+                        "common_staff",
+                        "guardian",
+                      ]}
+                    >
+                      <MemberAboutLifeLinkPage />
+                    </RequireRole>
+                  </RequireAuth>
+                }
+              />
+              <Route
+                path="/prescriptions"
+                element={
+                  <RequireAuth
+                    redirectImmediately
+                    title="Sign in to view prescriptions"
+                    description="Prescriptions are visible only to the Member they belong to."
+                  >
+                    <RequireRole
+                      roles={[
+                        "community",
+                        "donor",
+                        "requestor",
+                        "member",
+                        "doctor",
+                        "nurse",
+                        "ward_boy",
+                        "guardian",
+                      ]}
+                    >
+                      <WorkspaceBoundary label="Prescriptions">
+                        <MemberPrescriptionsPage />
+                      </WorkspaceBoundary>
+                    </RequireRole>
+                  </RequireAuth>
+                }
+              />
+              <Route
+                path="/bills"
+                element={
+                  <RequireAuth
+                    redirectImmediately
+                    title="Sign in to view hospital bills"
+                    description="Hospital bills are visible only to the Member they belong to."
+                  >
+                    <RequireRole
+                      roles={[
+                        "community",
+                        "donor",
+                        "requestor",
+                        "member",
+                        "doctor",
+                        "nurse",
+                        "ward_boy",
+                        "guardian",
+                      ]}
+                    >
+                      <WorkspaceBoundary label="Hospital bills">
+                        <MemberBillsPage />
+                      </WorkspaceBoundary>
+                    </RequireRole>
+                  </RequireAuth>
+                }
+              />
+              <Route
+                path="/reports"
+                element={
+                  <RequireAuth
+                    redirectImmediately
+                    title="Sign in to view hospital reports"
+                    description="Medical reports are visible only to the authorised Member and authorised healthcare staff."
+                  >
+                    <RequireRole
+                      roles={[
+                        "community",
+                        "donor",
+                        "requestor",
+                        "member",
+                        "doctor",
+                        "nurse",
+                        "ward_boy",
+                        "guardian",
+                      ]}
+                    >
+                      <WorkspaceBoundary label="Hospital reports">
+                        <MemberReportsPage />
+                      </WorkspaceBoundary>
+                    </RequireRole>
+                  </RequireAuth>
+                }
+              />
+              <Route
+                path="/donations"
+                element={
+                  <RequireAuth
+                    redirectImmediately
+                    title="Sign in to view donation history"
+                    description="Donation records are visible only to the account they belong to."
+                  >
+                    <RequireRole
+                      roles={[
+                        "community",
+                        "donor",
+                        "requestor",
+                        "member",
+                        "doctor",
+                        "nurse",
+                        "ward_boy",
+                        "guardian",
+                      ]}
+                    >
+                      <WorkspaceBoundary label="Donation history">
+                        <MemberDonationsPage />
+                      </WorkspaceBoundary>
+                    </RequireRole>
+                  </RequireAuth>
+                }
+              />
+              <Route
+                path="/blood-tests"
+                element={
+                  <RequireAuth
+                    redirectImmediately
+                    title="Sign in to book a blood test"
+                    description="Home blood sample collection is available to signed-in Members."
+                  >
+                    <RequireRole
+                      roles={[
+                        "community",
+                        "donor",
+                        "requestor",
+                        "member",
+                        "doctor",
+                        "nurse",
+                        "ward_boy",
+                        "guardian",
+                      ]}
+                    >
+                      <WorkspaceBoundary label="Blood test booking">
+                        <MemberBloodTestsPage />
+                      </WorkspaceBoundary>
+                    </RequireRole>
+                  </RequireAuth>
+                }
+              />
               <Route path="/signup/requestor" element={<SignupRequestor />} />
               <Route path="/signup/red-cross" element={<SignupRedCross />} />
-              <Route path="/signup/hospital" element={<SignupHospital />} />
+              <Route path="/signup/hospital" element={<Navigate to="/hospital/onboarding" replace />} />
+              {/* Live hospital registration and onboarding, saved to the backend. */}
+              <Route
+                path="/hospital/onboarding"
+                element={
+                  <RequireAuth
+                    redirectImmediately
+                    title="Sign in to register your hospital"
+                    description="Hospital registration saves a verified hospital account, staff and beds to LifeLink. Sign in first."
+                  >
+                    <HospitalOnboardingPage />
+                  </RequireAuth>
+                }
+              />
+              {/* Common login page for department dashboards (dashboard ID + password). */}
+              <Route path="/department/login" element={<DepartmentLoginPage />} />
+              <Route path="/department/dashboard" element={<DepartmentDashboardPage />} />
 
               {/* Role-aware entry + dashboards */}
               <Route
@@ -416,19 +785,7 @@ createRoot(document.getElementById("root")!).render(
               />
               <Route
                 path="/hospital/dashboard"
-                element={
-                  <RequireAuth
-                    redirectImmediately
-                    title="Verified hospital staff only"
-                    description="Hospital requests, dispatch tracking and receipt confirmation require a verified hospital account."
-                  >
-                    <RequireRole roles={["hospital"]}>
-                      <WorkspaceBoundary label="Hospital dashboard">
-                        <HospitalDashboard />
-                      </WorkspaceBoundary>
-                    </RequireRole>
-                  </RequireAuth>
-                }
+                element={<Navigate to="/hospital/command-center" replace />}
               />
 
               {/* Shared ambulance dispatch */}
@@ -531,7 +888,7 @@ createRoot(document.getElementById("root")!).render(
                   <RequireAuth
                     redirectImmediately
                     title="Pharmacy sign-in required"
-                    description="A pharmacy account can open the medicine receipt a hospital doctor sent, by donor ID."
+                    description="A pharmacy account can open the medicine receipt a hospital doctor sent, by member ID."
                   >
                     <RequireRole roles={["pharmacy"]}>
                       <PharmacyDashboard />
@@ -546,13 +903,93 @@ createRoot(document.getElementById("root")!).render(
                   <RequireAuth
                     redirectImmediately
                     title="Doctor sign-in required"
-                    description="A hospital adds a doctor by email and donor ID. Only an added doctor can open this workspace."
+                    description="A hospital adds a doctor by email and member ID. Only an added doctor can open this workspace."
                   >
                     <RequireRole roles={["doctor"]}>
                       <WorkspaceBoundary label="Doctor workspace">
                         <DoctorDashboard />
                       </WorkspaceBoundary>
                     </RequireRole>
+                  </RequireAuth>
+                }
+              />
+
+              <Route
+                path="/hospital/command-center"
+                element={
+                  <RequireAuth
+                    redirectImmediately
+                    title="Hospital sign-in required"
+                    description="The Hospital Command Centre loads the signed-in hospital's own beds, staff, patients, billing and equipment records."
+                  >
+                    <RequireRole roles={["hospital"]}>
+                      <WorkspaceBoundary label="Hospital command centre">
+                        <HospitalCommandCenterPage />
+                      </WorkspaceBoundary>
+                    </RequireRole>
+                  </RequireAuth>
+                }
+              />
+              <Route
+                path="/hospital/admin"
+                element={
+                  <RequireAuth
+                    redirectImmediately
+                    title="Hospital admin sign-in required"
+                    description="The hospital admin page needs the hospital account, admin password and an email code."
+                  >
+                    <RequireRole roles={["hospital"]}>
+                      <WorkspaceBoundary label="Hospital admin">
+                        <HospitalAdminDashboard />
+                      </WorkspaceBoundary>
+                    </RequireRole>
+                  </RequireAuth>
+                }
+              />
+
+              <Route
+                path="/payroll"
+                element={
+                  <RequireAuth
+                    redirectImmediately
+                    title="Sign in to open LifeLink Payroll"
+                    description="LifeLink Payroll is available only to active members of an authorised organisation."
+                  >
+                    <RequireOrgPermission>
+                      <WorkspaceBoundary label="Payroll">
+                        <PayrollEntryPage />
+                      </WorkspaceBoundary>
+                    </RequireOrgPermission>
+                  </RequireAuth>
+                }
+              />
+
+              <Route
+                path="/staff/dashboard"
+                element={
+                  <RequireAuth
+                    redirectImmediately
+                    title="Staff sign-in required"
+                    description="Nurses and ward boys open the medicine tasks sent by doctors of their hospital here."
+                  >
+                    <WorkspaceBoundary label="Staff workspace">
+                      <StaffDashboard />
+                    </WorkspaceBoundary>
+                  </RequireAuth>
+                }
+              />
+
+              <Route
+                path="/family"
+                element={
+                  <RequireAuth
+                    redirectImmediately
+                    title="Sign in to open Family & bills"
+                    description="Connect family by LifeLink ID to share hospital bills and reports."
+                  >
+                    <WorkspaceBoundary label="Family bills and reports">
+                      <FamilyPage />
+                    </WorkspaceBoundary>
                   </RequireAuth>
                 }
               />

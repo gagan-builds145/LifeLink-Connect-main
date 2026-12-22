@@ -95,7 +95,7 @@ export function ActivateDonorPanel({ variant = "card" }: { variant?: "card" | "b
         shareContact: form.shareContact,
         consent: true,
       });
-      toast.success(`Donor profile active · ${result.donorId}`, {
+      toast.success(`Blood donor profile active · ${result.donorId}`, {
         description: "Donate Blood is now part of this same dashboard.",
       });
       setOpen(false);
@@ -114,7 +114,7 @@ export function ActivateDonorPanel({ variant = "card" }: { variant?: "card" | "b
         </span>
         <div>
           <h2 className="font-display text-base font-bold text-foreground">
-            Activate donor functionality
+            Activate blood donation
           </h2>
           <p className="mt-1 max-w-xl text-[12px] leading-5 text-muted-foreground">
             Add your blood group, availability and consent so verified requests can reach
@@ -123,7 +123,7 @@ export function ActivateDonorPanel({ variant = "card" }: { variant?: "card" | "b
         </div>
       </div>
       <Button className="w-fit shrink-0 gap-1.5" onClick={() => setOpen(true)}>
-        <Plus className="size-4" /> Add donor profile
+        <Plus className="size-4" /> Add blood donor profile
       </Button>
     </div>
   );
@@ -139,9 +139,9 @@ export function ActivateDonorPanel({ variant = "card" }: { variant?: "card" | "b
       <Dialog open={open} onOpenChange={(next) => !busy && setOpen(next)}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
           <DialogHeader>
-            <DialogTitle>Activate donor functionality</DialogTitle>
+            <DialogTitle>Activate blood donation</DialogTitle>
             <DialogDescription>
-              A server-generated donor ID is created. Blood group and date of birth are
+              A server-generated member ID is created. Blood group and date of birth are
               identity-critical and require staff verification to change later.
             </DialogDescription>
           </DialogHeader>
@@ -272,7 +272,7 @@ export function ActivateDonorPanel({ variant = "card" }: { variant?: "card" | "b
               </Button>
               <Button type="submit" disabled={busy} className="gap-2">
                 {busy ? <Loader2 className="size-4 animate-spin" /> : <HeartHandshake className="size-4" />}
-                Activate donor access
+                Activate blood donation
               </Button>
             </DialogFooter>
           </form>
@@ -304,7 +304,7 @@ export function ActivateRequestorPanel({ variant = "card" }: { variant?: "card" 
         </h2>
         <p className="mt-1 max-w-xl text-[12px] leading-5 text-muted-foreground">
           Patient blood requests must be raised by the treating hospital from its
-          verified LifeLink workspace. Donor accounts cannot request blood, so there
+          verified LifeLink workspace. Member accounts cannot request blood, so there
           is no requestor profile to activate here. {ACTIVATION_NOTE}
         </p>
       </div>

@@ -20,6 +20,11 @@ export const APP_ROLES = [
   "hospital",
   "pharmacy",
   "doctor",
+  "nurse",
+  "ward_boy",
+  "administrative_staff",
+  "technical_staff",
+  "common_staff",
   "guardian",
   "drone_ops",
   "user",
@@ -131,10 +136,12 @@ export async function requireAdmin(ctx: Ctx): Promise<AppUser> {
 }
 
 /** Returns the verified organization attached to this staff account. */
+type OrganizationType = Doc<"organizations">["type"];
+
 export async function requireOrganization(
   ctx: Ctx,
   user: AppUser,
-  types: Array<"red_cross" | "hospital" | "blood_bank"> = [
+  types: ReadonlyArray<OrganizationType> = [
     "red_cross",
     "hospital",
     "blood_bank",
@@ -397,7 +404,14 @@ export function requireUnits(value: number) {
  * one-time codes. If a real IP or session ref is available upstream, pass it
  * here trimmed and truncated; otherwise fall back to a stable placeholder.
  */
-export type LifeLinkIdKind = "LL-D" | "LL-P" | "LL-HOSP" | "LL-RC" | "LL-GUA" | "LL-ADM";
+export type LifeLinkIdKind =
+  | "LL-D"
+  | "LL-P"
+  | "LL-HOSP"
+  | "LL-RC"
+  | "LL-GUA"
+  | "LL-ADM"
+  | "MEMBER";
 
 /**
  * Role-appropriate LifeLink ID prefixes. The format is fixed per role and must
@@ -411,16 +425,22 @@ export const LIFELINK_ID_PREFIXES: Record<LifeLinkIdKind, string> = {
   "LL-RC": "LL-RC",
   "LL-GUA": "LL-GUA",
   "LL-ADM": "LL-ADM",
+  "MEMBER": "MEMBER",
 };
 
-export const LIFELINK_ID_PATTERN = /^LL-(D|P|HOSP|RC|GUA|ADM)-\d{4,}$/;
+/** Legacy LifeLink IDs and permanent geographic Member IDs are both valid. */
+export const LIFELINK_ID_PATTERN =
+  /^(?:LL-(D|P|HOSP|RC|GUA|ADM)-[A-Z0-9]{3,}|[A-Z]{2}-[A-Z]{3,6}-[A-Z0-9]{5,})$/;
 
 export function isValidLifeLinkId(value: unknown): value is string {
   return typeof value === "string" && LIFELINK_ID_PATTERN.test(value);
 }
 
 export function lifeLinkIdKind(id: string): LifeLinkIdKind {
-  const m = id.match(/^LL-(D|P|HOSP|RC|GUA|ADM)-\d{4,}$/);
+  if (/^[A-Z]{2}-[A-Z]{3,6}-[A-Z0-9]{5,}$/.test(id.trim().toUpperCase())) {
+    return "MEMBER";
+  }
+  const m = id.match(/^LL-(D|P|HOSP|RC|GUA|ADM)-[A-Z0-9]{3,}$/);
   if (!m) throw new Error("Invalid LifeLink ID format.");
   return m[1] as LifeLinkIdKind;
 }
@@ -483,6 +503,13 @@ export async function requireUniqueLifeLinkId(
     .unique();
   if (existing) {
     throw new Error("That LifeLink ID is already in use by another account.");
+  }
+  const memberExisting = await ctx.db
+    .query("memberIds")
+    .withIndex("by_member_id", (q) => q.eq("memberId", lifeLinkId))
+    .unique();
+  if (memberExisting) {
+    throw new Error("That Member ID is already in use by another account.");
   }
 }
 
@@ -645,4 +672,43 @@ export async function enforceFwRateLimit(
   }
   await ctx.db.patch(existing._id, { count: existing.count + 1 });
   return true;
+}
+
+/** Maximum size of a profile photo upload (2 MB). */
+export const IMAGE_MAX_BYTES = 2 * 1024 * 1024;
+
+/**
+ * Verifies an uploaded profile photo (real signature, MIME type and size)
+ * and returns its URL. Shared by account avatars, hospital photos and doctor
+ * photos so every role gets the same validation.
+ */
+export async function verifyImageUpload(
+  ctx: MutationCtx,
+  storageId: Id<"_storage">,
+): Promise<{ url: string | null }> {
+  const blob = await ctx.storage.get(storageId);
+  if (!blob) throw new Error("The uploaded photo could not be found.");
+  if (blob.size <= 0 || blob.size > IMAGE_MAX_BYTES) {
+    throw new Error("Profile photos must be under 2 MB.");
+  }
+  const type = blob.type || "";
+  if (!["image/jpeg", "image/png", "image/webp"].includes(type)) {
+    throw new Error("Profile photos must be JPEG, PNG or WebP images.");
+  }
+  const header = new Uint8Array(await blob.slice(0, 12).arrayBuffer());
+  const isJpeg = header[0] === 0xff && header[1] === 0xd8 && header[2] === 0xff;
+  const isPng =
+    header[0] === 0x89 &&
+    header[1] === 0x50 &&
+    header[2] === 0x4e &&
+    header[3] === 0x47;
+  const isWebp =
+    header[8] === 0x57 &&
+    header[9] === 0x45 &&
+    header[10] === 0x42 &&
+    header[11] === 0x50;
+  if (!isJpeg && !isPng && !isWebp) {
+    throw new Error("The file content is not a valid image.");
+  }
+  return { url: await ctx.storage.getUrl(storageId) };
 }

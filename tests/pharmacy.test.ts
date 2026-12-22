@@ -49,7 +49,32 @@ async function seedHospital(t: TestApp) {
         createdAt: NOW,
       }),
   );
-  return { orgId, staffId };
+  // A doctor account at the same hospital issues the prescription.
+  const doctorId = await t.run(async (ctx) => {
+    const id = await ctx.db.insert("users", {
+      name: "Dr. A. Rao",
+      email: "dr.rao@appt.test",
+      role: "doctor",
+      roles: ["community", "doctor"],
+      phone: "+919876543210",
+      city: "Pune",
+      profileCompleted: true,
+      createdAt: NOW,
+    });
+    await ctx.db.insert("doctorProfiles", {
+      userId: id,
+      doctorId: "REC-DOC-0001",
+      hospitalOrgId: orgId,
+      hospitalName: "Receipt Hospital",
+      donorId: "LL-D-0001",
+      fullName: "Dr. A. Rao",
+      email: "dr.rao@appt.test",
+      active: true,
+      createdAt: NOW,
+    });
+    return id;
+  });
+  return { orgId, staffId, doctorId };
 }
 
 async function seedDonor(t: TestApp, donorId: string) {
@@ -87,7 +112,7 @@ async function seedDonor(t: TestApp, donorId: string) {
 describe("pharmacy medicine receipt lookup", () => {
   test("a pharmacy reads only the receipt for the typed donor ID", async () => {
     const t = convexTest(schema, modules);
-    const { staffId } = await seedHospital(t);
+    const { doctorId } = await seedHospital(t);
     await seedDonor(t, "LL-D-1001");
     await seedDonor(t, "LL-D-1002");
 
@@ -117,10 +142,8 @@ describe("pharmacy medicine receipt lookup", () => {
         }),
     );
 
-    const issued = await t.withIdentity({ subject: staffId }).mutation(api.pharmacy.issueReceipt, {
+    const issued = await t.withIdentity({ subject: doctorId }).mutation(api.pharmacy.issueReceipt, {
       donorId: "ll-d-1001",
-      doctorName: "Dr. A. Rao",
-      doctorId: "RUB-DOC-0001",
       items: [
         { name: "Ferrous sulphate", dose: "200 mg", quantity: "30 tablets", instructions: "After food" },
         { name: "Folic acid", dose: "5 mg", quantity: "30 tablets" },
@@ -133,7 +156,7 @@ describe("pharmacy medicine receipt lookup", () => {
       .query(api.pharmacy.lookupReceipts, { donorId: "LL-D-1001" });
     expect(lookup.donorId).toBe("LL-D-1001");
     expect(lookup.receipts).toHaveLength(1);
-    expect(lookup.receipts[0].doctorId).toBe("RUB-DOC-0001");
+    expect(lookup.receipts[0].doctorId).toBe("REC-DOC-0001");
     expect(lookup.receipts[0].doctorName).toBe("Dr. A. Rao");
     expect(lookup.receipts[0].hospitalName).toBe("Receipt Hospital");
     expect(lookup.receipts[0].items[0].name).toBe("Ferrous sulphate");
@@ -149,9 +172,9 @@ describe("pharmacy medicine receipt lookup", () => {
     expect(other.receipts).toHaveLength(0);
   });
 
-  test("a donor account cannot read receipts and bad IDs are refused", async () => {
+  test("only a doctor can prescribe, and a donor account cannot read receipts", async () => {
     const t = convexTest(schema, modules);
-    const { staffId } = await seedHospital(t);
+    const { staffId, doctorId } = await seedHospital(t);
     const donorUser = await seedDonor(t, "LL-D-1003");
 
     await expect(
@@ -160,18 +183,24 @@ describe("pharmacy medicine receipt lookup", () => {
       }),
     ).rejects.toThrow(/not authorized/);
 
-    await expect(
-      t.withIdentity({ subject: staffId }).mutation(api.pharmacy.issueReceipt, {
-        donorId: "LL-D-9999",
-        doctorName: "Dr. A. Rao",
-        items: [{ name: "Iron", dose: "1 tab", quantity: "10" }],
-      }),
-    ).rejects.toThrow(/No donor/);
-
+    // The hospital itself cannot prescribe: only a doctor can.
     await expect(
       t.withIdentity({ subject: staffId }).mutation(api.pharmacy.issueReceipt, {
         donorId: "LL-D-1003",
-        doctorName: "Dr. A. Rao",
+        items: [{ name: "Iron", dose: "1 tab", quantity: "10" }],
+      }),
+    ).rejects.toThrow(/not authorized/);
+
+    await expect(
+      t.withIdentity({ subject: doctorId }).mutation(api.pharmacy.issueReceipt, {
+        donorId: "LL-D-9999",
+        items: [{ name: "Iron", dose: "1 tab", quantity: "10" }],
+      }),
+    ).rejects.toThrow(/No Member has that Member ID/);
+
+    await expect(
+      t.withIdentity({ subject: doctorId }).mutation(api.pharmacy.issueReceipt, {
+        donorId: "LL-D-1003",
         items: [],
       }),
     ).rejects.toThrow(/between 1 and/);

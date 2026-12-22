@@ -28,8 +28,8 @@ const columns = [
   {
     title: "Join LifeLink",
     links: [
-      { label: "Donor", href: "/signup/donor" },
-      { label: "Hospital", href: "/signup/hospital" },
+      { label: "Member", href: "/signup/member" },
+      { label: "Hospital", href: "/hospital/onboarding" },
       { label: "Blood bank / Red Cross", href: "/signup/red-cross" },
       { label: "Guardian ambulance", href: "/signup/guardian" },
       { label: "Sign in", href: "/login" },
@@ -45,7 +45,7 @@ export function SiteFooter() {
           <div>
             <LifeLinkLogo onDark />
             <p className="mt-5 max-w-sm text-sm leading-6 text-white/60">
-              One coordinated healthcare network connecting donors, hospitals, blood banks
+              One coordinated healthcare network connecting Members, hospitals, blood banks
               and verified ambulance Guardians — with clinical decisions left where they
               belong.
             </p>

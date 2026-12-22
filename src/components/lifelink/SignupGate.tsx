@@ -3,7 +3,15 @@ import { useAuth } from "@/hooks/use-auth";
 import { EmailOtpForm } from "./EmailOtpForm";
 import type { ReactNode } from "react";
 
-export function SignupGate({ children }: { children: ReactNode }) {
+export function SignupGate({
+  children,
+  label = "Step 1 of 2 · Verify email",
+  hint = "No password needed. Once verified, your account form opens so the backend can attach the profile to your verified account.",
+}: {
+  children: ReactNode;
+  label?: string;
+  hint?: string;
+}) {
   const { isLoading, isAuthenticated } = useAuth();
 
   if (isLoading) {
@@ -19,15 +27,12 @@ export function SignupGate({ children }: { children: ReactNode }) {
 
   if (!isAuthenticated) {
     return (
-      <div className="space-y-5">
+      <div className="mx-auto w-full max-w-md space-y-5">
         <div className="rounded-2xl border border-primary/20 bg-primary/5 p-4">
           <p className="text-[12px] font-semibold uppercase tracking-[0.16em] text-primary">
-            Step 1 of 2 · Verify email
+            {label}
           </p>
-          <p className="mt-1 text-[12.5px] leading-5 text-muted-foreground">
-            No password needed. Once verified, your account form opens so the
-            backend can attach the profile to your verified account.
-          </p>
+          <p className="mt-1 text-[12.5px] leading-5 text-muted-foreground">{hint}</p>
         </div>
         <EmailOtpForm compact mode="signup" onVerified={() => undefined} />
       </div>

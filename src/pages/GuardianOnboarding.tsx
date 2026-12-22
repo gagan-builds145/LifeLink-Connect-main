@@ -107,7 +107,7 @@ function Onboarding() {
       accentIcon={ShieldCheck}
       quickLinks={[
         { label: "Guardian dashboard", href: "/guardian/dashboard", icon: Truck },
-        { label: "Donor dashboard", href: "/community/dashboard", icon: Ambulance },
+        { label: "Member dashboard", href: "/community/dashboard", icon: Ambulance },
       ]}
     >
       <div className="mt-4 space-y-4">
@@ -128,17 +128,17 @@ function Onboarding() {
                 <Fingerprint className="size-4 text-primary" /> Already a LifeLink donor?
               </h2>
               <p className="mt-1 text-[11.5px] leading-5 text-muted-foreground">
-                Register as a Guardian from your existing donor account. Your donor ID is
+                Register as a Guardian from your existing donor account. Your member ID is
                 verified on the server and must belong to the signed-in account. No second
                 account, no lost donation history.
               </p>
               {me?.donor && (
                 <p className="mt-2 rounded-lg border border-border bg-muted/20 px-2.5 py-1.5 text-[11px]">
-                  Your donor ID: <span className="font-bold">{me.donor.donorId}</span>
+                  Your member ID: <span className="font-bold">{me.donor.donorId}</span>
                 </p>
               )}
               <div className="mt-3 space-y-1.5">
-                <Label htmlFor="guardian-donor-id">Existing LifeLink Donor ID</Label>
+                <Label htmlFor="guardian-donor-id">Existing LifeLink Member ID</Label>
                 <Input
                   id="guardian-donor-id"
                   value={donorId}
@@ -162,7 +162,7 @@ function Onboarding() {
                 ) : (
                   <ShieldCheck className="size-4" />
                 )}
-                Register as Guardian with Donor ID
+                Register as Guardian with Member ID
               </Button>
             </section>
 

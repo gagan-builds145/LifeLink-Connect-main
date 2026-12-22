@@ -12,7 +12,10 @@ export function SignupFrame({
   asideBody,
   asideNote,
   asideNote2,
+  gateLabel,
+  gateHint,
   children,
+  wide = false,
 }: {
   eyebrow: string;
   title: string;
@@ -21,10 +24,19 @@ export function SignupFrame({
   asideBody: string;
   asideNote?: string;
   asideNote2?: string;
+  gateLabel?: string;
+  gateHint?: string;
+  wide?: boolean;
   children: ReactNode;
 }) {
   return (
-    <AuthShell variant="video" eyebrow={eyebrow} asideTitle={asideTitle} asideBody={asideBody}>
+    <AuthShell
+      variant="video"
+      eyebrow={eyebrow}
+      asideTitle={asideTitle}
+      asideBody={asideBody}
+      wide={wide}
+    >
       <AuthCard>
         <Link
           to="/signup"
@@ -46,7 +58,9 @@ export function SignupFrame({
           <p className="mt-1.5 text-[10.5px] leading-5 text-muted-foreground">{asideNote2}</p>
         ) : null}
         <div className="mt-5">
-          <SignupGate>{children}</SignupGate>
+          <SignupGate label={gateLabel} hint={gateHint}>
+            {children}
+          </SignupGate>
         </div>
       </AuthCard>
     </AuthShell>

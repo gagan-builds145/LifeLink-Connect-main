@@ -25,7 +25,7 @@ const ACTIVITY_META: Record<string, { icon: LucideIcon; tone: string; label: str
   receipt: { icon: CheckCircle2, tone: "bg-emerald-50 text-emerald-700", label: "Receipt" },
   availability: { icon: Settings2, tone: "bg-slate-100 text-slate-700", label: "Availability" },
   consent: { icon: ShieldCheck, tone: "bg-slate-100 text-slate-700", label: "Consent" },
-  donor_profile: { icon: UserRound, tone: "bg-slate-100 text-slate-700", label: "Donor profile" },
+  donor_profile: { icon: UserRound, tone: "bg-slate-100 text-slate-700", label: "Member profile" },
   requestor_profile: {
     icon: UserRound,
     tone: "bg-slate-100 text-slate-700",

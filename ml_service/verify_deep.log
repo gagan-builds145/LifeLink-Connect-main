@@ -1,0 +1,214 @@
+2026-12-14 05:20:09.839872: I tensorflow/core/util/port.cc:153] oneDNN custom operations are on. You may see slightly different numerical results due to floating-point round-off errors from different computation orders. To turn them off, set the environment variable `TF_ENABLE_ONEDNN_OPTS=0`.
+2026-12-14 05:20:09.873502: I tensorflow/core/platform/cpu_feature_guard.cc:210] This TensorFlow binary is optimized to use available CPU instructions in performance-critical operations.
+To enable the following instructions: AVX2 AVX512F AVX512_VNNI FMA, in other operations, rebuild TensorFlow with the appropriate compiler flags.
+{
+  "checked_at": "2026-12-14T05:20:09.659115+00:00",
+  "artifacts_dir": "/workspace/chats/a430e3c492525eef9ac71448/ml_service/artifacts/deep",
+  "models": {
+    "ANN": {
+      "prefix": "ann-donor",
+      "metadata": "ann-donor-20261214-051846.metadata.json",
+      "ready": true,
+      "version": "ann-donor-20261214-051846",
+      "trained_at": "2026-12-14T05:18:58.552408+00:00",
+      "duration_seconds": 12.279,
+      "environment": {
+        "python": "3.12.3",
+        "platform": "Linux-4.19.0-gvisor-x86_64-with-glibc2.39",
+        "tensorflow": "2.17.1",
+        "keras": "3.5.0",
+        "numpy": "1.26.4",
+        "device": "CPU",
+        "gpus": [],
+        "random_seed": 42
+      },
+      "metrics": {
+        "accuracy": 0.6333333333333333,
+        "precision": 0.9191919191919192,
+        "recall": 0.610738255033557,
+        "f1": 0.7338709677419355,
+        "roc_auc": 0.7098939164321282,
+        "brier_score": 0.22206908351499832,
+        "confusion_matrix": [
+          [
+            23,
+            8
+          ],
+          [
+            58,
+            91
+          ]
+        ],
+        "roc_curve_points": 53,
+        "train_size": 612,
+        "validation_size": 108,
+        "test_size": 180,
+        "cv_roc_auc_mean": 0.5922459286521854,
+        "cv_roc_auc_std": 0.047995859510913105
+      },
+      "files": {
+        "metadata": {
+          "path": "deep/ann-donor-20261214-051846.metadata.json",
+          "bytes": 7336,
+          "sha256": "4b84a4fcf1b9e4510bddc5ae7445c68fef5d86a87b7656a8c5a103101ddc26b2"
+        },
+        "artifact": {
+          "path": "deep/ann-donor-20261214-051846.keras",
+          "bytes": 33975,
+          "sha256": "85823566e4d1f87765fffb5c0000349d1fce8a55d0781ea55956086efb6b4bdb"
+        },
+        "scaler": {
+          "path": "deep/ann-donor-20261214-051846.scaler.joblib",
+          "bytes": 711,
+          "sha256": "ef7eee63d74626bcd90ab6fe3281ab302e1a2d00e0a5b3bcfde76fda3a627783"
+        },
+        "history": {
+          "path": "deep/ann-donor-20261214-051846.history.json",
+          "bytes": 4824,
+          "sha256": "2d90e3affa16297de60ff677dba0ee8a1745f3c3046edb4e00ea62315553385a"
+        }
+      },
+      "inference": {
+        "output": 0.409674,
+        "shape": [
+          1
+        ]
+      },
+      "loaded": true
+    },
+    "LSTM": {
+      "prefix": "lstm-demand",
+      "metadata": "lstm-demand-20261214-051858.metadata.json",
+      "ready": true,
+      "version": "lstm-demand-20261214-051858",
+      "trained_at": "2026-12-14T05:19:55.443394+00:00",
+      "duration_seconds": 56.89,
+      "environment": {
+        "python": "3.12.3",
+        "platform": "Linux-4.19.0-gvisor-x86_64-with-glibc2.39",
+        "tensorflow": "2.17.1",
+        "keras": "3.5.0",
+        "numpy": "1.26.4",
+        "device": "CPU",
+        "gpus": [],
+        "random_seed": 42
+      },
+      "metrics": {
+        "mae": 0.32721374410332416,
+        "rmse": 0.47739385074806956,
+        "mape": 7.284874892273208,
+        "baseline_mae": 0.7355129551820728,
+        "baseline_rmse": 1.1326168552852949,
+        "mae_improvement_pct": 55.51,
+        "train_size": 7520,
+        "validation_size": 1632,
+        "holdout_size": 1632,
+        "mean_actual": 7.729166666666667
+      },
+      "files": {
+        "metadata": {
+          "path": "deep/lstm-demand-20261214-051858.metadata.json",
+          "bytes": 9069,
+          "sha256": "fa4151814b7dfe0bca5c064bb26f9d7629eeffea75cdbb82ab7067e3986e377f"
+        },
+        "artifact": {
+          "path": "deep/lstm-demand-20261214-051858.keras",
+          "bytes": 85238,
+          "sha256": "1e530862c3c25836f947ad3ba225e7c13420340ba0d25027ee8005a3624f3d72"
+        },
+        "scaler": {
+          "path": "deep/lstm-demand-20261214-051858.scaler.joblib",
+          "bytes": 623,
+          "sha256": "ecbc10959237ed41c1d3a8499dc99cb21635a68095467f7d4c4f596cc5bcc2c7"
+        },
+        "history": {
+          "path": "deep/lstm-demand-20261214-051858.history.json",
+          "bytes": 7727,
+          "sha256": "a8698d9c832eddb358bf98fe2aa48577cfb7cb3d3c056e0a48ebb3ff9d6c0778"
+        }
+      },
+      "inference": {
+        "output": 0.69468,
+        "shape": [
+          1
+        ]
+      },
+      "loaded": true
+    },
+    "Autoencoder": {
+      "prefix": "autoencoder-inventory",
+      "metadata": "autoencoder-inventory-20261214-051955.metadata.json",
+      "ready": true,
+      "version": "autoencoder-inventory-20261214-051955",
+      "trained_at": "2026-12-14T05:20:03.181849+00:00",
+      "duration_seconds": 7.738,
+      "environment": {
+        "python": "3.12.3",
+        "platform": "Linux-4.19.0-gvisor-x86_64-with-glibc2.39",
+        "tensorflow": "2.17.1",
+        "keras": "3.5.0",
+        "numpy": "1.26.4",
+        "device": "CPU",
+        "gpus": [],
+        "random_seed": 42
+      },
+      "metrics": {
+        "precision": 0.7142857142857143,
+        "recall": 1.0,
+        "f1": 0.8333333333333334,
+        "false_positive_rate": 0.0425531914893617,
+        "threshold": 0.29357912034276923,
+        "confusion_matrix": [
+          [
+            45,
+            2
+          ],
+          [
+            0,
+            5
+          ]
+        ],
+        "holdout_size": 52,
+        "labelled_anomalies": 5,
+        "normal_samples": 47
+      },
+      "files": {
+        "metadata": {
+          "path": "deep/autoencoder-inventory-20261214-051955.metadata.json",
+          "bytes": 9967,
+          "sha256": "9b62fea798412633009c2d2be138101cfee3ec714bf6b207c65bac878c028e5e"
+        },
+        "artifact": {
+          "path": "deep/autoencoder-inventory-20261214-051955.keras",
+          "bytes": 28001,
+          "sha256": "b4acad35a738022833420710475b84b9bcf9973849c9eb88e21e963bb61f0188"
+        },
+        "scaler": {
+          "path": "deep/autoencoder-inventory-20261214-051955.scaler.joblib",
+          "bytes": 767,
+          "sha256": "d2defc06dbfcb2d0fa6044fa756496a017c1878123db7677d0a2e451485e7dd1"
+        },
+        "history": {
+          "path": "deep/autoencoder-inventory-20261214-051955.history.json",
+          "bytes": 8049,
+          "sha256": "f40e481b5af36fb129575f07b13b84f3052cefafb622000e66c21908f9486f97"
+        }
+      },
+      "inference": {
+        "reconstruction_mse": 9.995577,
+        "shape": [
+          1,
+          7
+        ]
+      },
+      "loaded": true
+    }
+  },
+  "status": "verified",
+  "runtime": {
+    "tensorflow": "2.17.1",
+    "keras": "3.5.0",
+    "gpus": []
+  },
+  "manifest": "/workspace/chats/a430e3c492525eef9ac71448/ml_service/artifacts/deep/deep-artifacts-manifest.json"
+}

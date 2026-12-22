@@ -63,7 +63,7 @@ export function RoleSwitcher({ className }: { className?: string }) {
           );
         })}
       </div>
-      <p className="mt-1.5 text-[10px] leading-4 text-muted-foreground">
+      <p className="mt-1.5 hidden text-[10px] leading-4 text-muted-foreground sm:block">
         Guardian approval never grants donor permissions, and donor access never
         approves a Guardian application.
       </p>

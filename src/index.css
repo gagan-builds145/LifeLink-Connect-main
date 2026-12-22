@@ -417,6 +417,78 @@
   100% { transform: scale(1.6); opacity: 0; }
 }
 
+/* Hospital loading and command-centre transitions. */
+.ll-ecg-path {
+  stroke-dasharray: 320;
+  stroke-dashoffset: 320;
+  animation: ll-ecg 2.2s linear infinite;
+}
+.ll-fade-up {
+  animation: ll-fade-up 0.42s ease-out both;
+}
+.ll-message-in {
+  animation: ll-message-in 0.36s ease-out both;
+}
+.ll-soft-pulse {
+  animation: ll-soft-pulse 2.4s ease-in-out infinite;
+}
+.ll-sheen {
+  animation: ll-sheen 1.5s ease-in-out infinite;
+}
+
+@keyframes ll-ecg {
+  0% {
+    stroke-dashoffset: 320;
+  }
+  70%,
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes ll-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes ll-message-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes ll-soft-pulse {
+  0%,
+  100% {
+    opacity: 0.65;
+    transform: scale(0.96);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+}
+
+@keyframes ll-sheen {
+  0% {
+    transform: translateX(-110%);
+  }
+  100% {
+    transform: translateX(210%);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

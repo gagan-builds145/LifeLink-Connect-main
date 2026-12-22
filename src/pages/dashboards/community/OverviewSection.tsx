@@ -41,10 +41,19 @@ import {
 } from "recharts";
 import { Link } from "react-router";
 import type { SectionKey } from "../CommunityDashboard";
+import { CareFinder } from "./CareFinder";
+import { FamilyConnectCard } from "./FamilyConnectCard";
+import { HospitalAchievements } from "./HospitalAchievements";
 
 const CRIMSON = "#b02a3c";
 
-export function OverviewSection({ onNavigate }: { onNavigate: (section: SectionKey) => void }) {
+export function OverviewSection({
+  onNavigate,
+  onBookAppointment,
+}: {
+  onNavigate: (section: SectionKey) => void;
+  onBookAppointment?: (hospitalId: string) => void;
+}) {
   const overview = useQuery(api.community.overview);
   const nearbyRequests = useQuery(api.requests.donorNearby);
 
@@ -83,12 +92,12 @@ export function OverviewSection({ onNavigate }: { onNavigate: (section: SectionK
         <div className="relative flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
           <div className="max-w-2xl">
             <h1 className="font-display text-2xl font-extrabold leading-tight sm:text-3xl">
-              Donor dashboard
+              Member dashboard
             </h1>
             <div className="mt-4 flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-[10.5px] font-semibold">
                 <HeartHandshake className="size-3 text-primary-foreground" />
-                {donor ? `Donor · ${donor.bloodGroup}` : "Donor not activated"}
+                {donor ? `Blood donor · ${donor.bloodGroup}` : "Blood donation not activated"}
               </span>
               <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-[10.5px] font-semibold">
                 <Droplets className="size-3 text-primary-foreground" />
@@ -103,25 +112,23 @@ export function OverviewSection({ onNavigate }: { onNavigate: (section: SectionK
           <div className="flex flex-col gap-2 sm:flex-row lg:flex-col">
             {/* No "New blood request" action here: blood requests are created from a
                 verified hospital workspace, never from a donor/community account. */}
-            <Button
-              asChild
-              variant="outline"
-              className="gap-2 border-white/25 bg-transparent text-background hover:bg-white/10 hover:text-background"
-            >
+            <Button asChild className="gap-2">
               <Link to="/ambulance?auto=1">
                 <Ambulance className="size-4" /> Book Ambulance
               </Link>
             </Button>
-            <Button
-              variant="outline"
-              className="gap-2 border-white/25 bg-transparent text-background hover:bg-white/10 hover:text-background"
-              onClick={() => onNavigate("donate")}
-            >
+            <Button className="gap-2" onClick={() => onNavigate("donate")}>
               <HeartHandshake className="size-4" /> Donate blood
             </Button>
           </div>
         </div>
       </section>
+
+      <FamilyConnectCard onOpenFamily={() => onNavigate("family")} />
+
+      <CareFinder onBookAppointment={onBookAppointment} />
+
+      <HospitalAchievements />
 
       {!hasAnyProfile && (
         <section className="rounded-2xl border border-primary/20 bg-primary/[0.04] p-5">
@@ -131,7 +138,7 @@ export function OverviewSection({ onNavigate }: { onNavigate: (section: SectionK
                 Finish setting up
               </p>
               <h2 className="mt-1 font-display text-lg font-bold">
-                Activate donor, requestor, or both
+                Complete your Member health profile
               </h2>
               <p className="mt-1 max-w-xl text-[12px] leading-5 text-muted-foreground">
                 Your account exists but neither profile is active yet. Choose a capability —
@@ -140,7 +147,7 @@ export function OverviewSection({ onNavigate }: { onNavigate: (section: SectionK
             </div>
             <div className="flex flex-wrap gap-2">
               <Button className="gap-1.5" onClick={() => onNavigate("donate")}>
-                <HeartHandshake className="size-4" /> Become a donor
+                <HeartHandshake className="size-4" /> Add blood donor profile
               </Button>
             </div>
           </div>
@@ -148,7 +155,7 @@ export function OverviewSection({ onNavigate }: { onNavigate: (section: SectionK
       )}
 
       {/* KPIs */}
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-3 xl:grid-cols-4">
         <StatCard
           label="Donation activities"
           value={overview.donations.count}
@@ -423,7 +430,7 @@ export function OverviewSection({ onNavigate }: { onNavigate: (section: SectionK
                 <div className="flex items-center gap-3">
                   <BloodGroupChip group={donor?.bloodGroup ?? "—"} size="sm" />
                   <div>
-                    <p className="text-[12px] font-bold">Donor profile</p>
+                    <p className="text-[12px] font-bold">Member profile</p>
                     <p className="text-[10.5px] text-muted-foreground">
                       {donor
                         ? `${donor.donorId} · ${donor.city} · ${donor.available ? "available" : "paused"}`
@@ -480,7 +487,7 @@ export function OverviewSection({ onNavigate }: { onNavigate: (section: SectionK
                 onClick={() => onNavigate("donate")}
               >
                 <HeartHandshake className="size-3" />
-                {donor ? "Manage donor functionality" : "Activate donor functionality"}
+                {donor ? "Manage blood donation" : "Activate blood donation"}
               </Button>
             </div>
 

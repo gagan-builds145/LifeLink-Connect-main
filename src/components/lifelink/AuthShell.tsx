@@ -14,12 +14,14 @@ export function AuthShell({
   eyebrow,
   asideTitle,
   asideBody,
+  wide = false,
 }: {
   children: ReactNode;
   variant?: "video" | "light";
   eyebrow?: string;
   asideTitle?: string;
   asideBody?: string;
+  wide?: boolean;
 }) {
   const [videoFailed, setVideoFailed] = useState(false);
   const showVideo = variant === "video" && !videoFailed;
@@ -84,7 +86,14 @@ export function AuthShell({
         />
       )}
 
-      <div className="relative z-10 mx-auto grid min-h-screen w-full max-w-7xl items-center gap-10 px-4 py-8 sm:px-6 lg:grid-cols-[1.05fr_0.95fr] lg:px-8 lg:py-12">
+      <div
+        className={cn(
+          "relative z-10 mx-auto grid min-h-screen w-full max-w-7xl items-center gap-10 px-4 py-8 sm:px-6 lg:px-8 lg:py-12",
+          wide
+            ? "lg:grid-cols-[0.6fr_1.4fr]"
+            : "lg:grid-cols-[1.05fr_0.95fr]",
+        )}
+      >
         <div
           className={cn(
             "order-2 hidden flex-col justify-between self-stretch rounded-3xl border p-8 lg:flex",
@@ -196,7 +205,7 @@ export function AuthShell({
         </div>
 
         <div className="order-1 flex w-full items-center justify-center lg:order-2">
-          <div className="w-full max-w-[480px]">{children}</div>
+          <div className={cn("w-full", wide ? "max-w-[860px]" : "max-w-[480px]")}>{children}</div>
         </div>
       </div>
     </div>

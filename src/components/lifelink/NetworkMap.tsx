@@ -1,6 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import L from "leaflet";
-import { AlertTriangle, LocateFixed, Loader2, RotateCcw } from "lucide-react";
+import {
+  ChevronDown,
+  ChevronUp,
+  Layers,
+  LocateFixed,
+  Loader2,
+  Map as MapIcon,
+  RotateCcw,
+  Satellite,
+} from "lucide-react";
+import { cn } from "@/lib/utils";
 import { groupByCoordinate } from "@/lib/organizationMap";
 import "leaflet/dist/leaflet.css";
 
@@ -59,9 +69,12 @@ const OSM_ATTRIBUTION =
 
 // Esri World Imagery is a public, attribution-licensed satellite basemap.
 const SATELLITE_TILES =
-  "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
+  "https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
+// Place-name reference labels drawn above the satellite imagery.
+const SATELLITE_LABEL_TILES =
+  "https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}";
 const SATELLITE_ATTRIBUTION =
-  'Tiles &copy; <a href="https://www.esri.com/">Esri</a> — Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community';
+  'Tiles &copy; <a href="https://www.esri.com/">Esri</a> — Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community; labels &copy; Esri, HERE, Garmin, &copy; OpenStreetMap contributors';
 
 const HOME: [number, number] = [18.5204, 73.8567];
 
@@ -131,6 +144,10 @@ function markerIcon(point: NetworkMapPoint) {
   });
 }
 
+function directionsUrl(point: NetworkMapPoint) {
+  return `https://www.google.com/maps/dir/?api=1&destination=${point.lat},${point.lng}`;
+}
+
 function popupHtml(group: NetworkMapPoint[]) {
   const blocks = group
     .map((point) => {
@@ -147,10 +164,11 @@ function popupHtml(group: NetworkMapPoint[]) {
             `<p style="margin:2px 0 0;font-size:10px;line-height:1.5;color:#475569">${escapeHtml(line)}</p>`,
         )
         .join("");
+      const directions = `<a href="${escapeHtml(directionsUrl(point))}" target="_blank" rel="noopener noreferrer" style="display:inline-block;margin-top:6px;font-size:10px;font-weight:700;color:#0f766e;text-decoration:none">Directions ↗</a>`;
       return `<div style="padding:2px 0">
         ${badge}
         <p style="margin:0;font-size:11px;font-weight:700;color:#0f172a">${escapeHtml(point.label)}</p>
-        ${detail}${meta}
+        ${detail}${meta}${directions}
       </div>`;
     })
     .join(
@@ -160,17 +178,23 @@ function popupHtml(group: NetworkMapPoint[]) {
 }
 
 /**
- * Leaflet map with real facility coordinates. Tiles require network access;
- * markers, routes and zones still render without them.
+ * Full-bleed Leaflet map with real facility coordinates. Tiles require network
+ * access; markers, routes and zones still render without them.
+ *
+ * Zoom is driven by gestures only (wheel, pinch, double-click, keyboard and
+ * trackpad). No +/- zoom control is mounted. Floating controls switch between
+ * standard streets and genuine Esri satellite imagery with labels, locate the
+ * viewer, reset the view and open the legend. Switching layers replaces the
+ * tile layers in place so markers, routes, selection and popups stay intact.
  */
 export function NetworkMap({
   points,
   routes = [],
   zones = [],
-  height = 420,
+  height,
   className,
   focus,
-  showOrganizationControls = false,
+  selectedId,
   showGps = false,
   groupDuplicateLocations = false,
   legend,
@@ -180,10 +204,12 @@ export function NetworkMap({
   points: NetworkMapPoint[];
   routes?: NetworkMapRoute[];
   zones?: NetworkMapZone[];
+  /** Optional fixed height for non-workspace uses. Omit to fill the parent. */
   height?: number;
   className?: string;
   focus?: [number, number] | null;
-  showOrganizationControls?: boolean;
+  /** Point id to focus and open a popup for (for example from search results). */
+  selectedId?: string | null;
   showGps?: boolean;
   groupDuplicateLocations?: boolean;
   legend?: NetworkMapLegendItem[];
@@ -194,11 +220,14 @@ export function NetworkMap({
   const mapRef = useRef<L.Map | null>(null);
   const layerRef = useRef<L.LayerGroup | null>(null);
   const baseLayerRef = useRef<L.TileLayer | null>(null);
+  const labelLayerRef = useRef<L.TileLayer | null>(null);
   const gpsLayerRef = useRef<L.LayerGroup | null>(null);
+  const markersRef = useRef<Map<string, L.Marker>>(new Map());
   const watchRef = useRef<number | null>(null);
   const centeredOnGpsRef = useRef(false);
 
   const [satellite, setSatellite] = useState(false);
+  const [legendOpen, setLegendOpen] = useState(false);
   const [gps, setGps] = useState<{
     lat: number;
     lng: number;
@@ -214,9 +243,12 @@ export function NetworkMap({
     const map = L.map(containerRef.current, {
       zoomControl: false,
       attributionControl: true,
-      scrollWheelZoom: false,
+      scrollWheelZoom: true,
+      doubleClickZoom: true,
+      touchZoom: true,
+      boxZoom: true,
+      zoomAnimation: true,
     }).setView(HOME, 11);
-    L.control.zoom({ position: "topleft" }).addTo(map);
     layerRef.current = L.layerGroup().addTo(map);
     gpsLayerRef.current = L.layerGroup().addTo(map);
     mapRef.current = map;
@@ -226,30 +258,49 @@ export function NetworkMap({
       layerRef.current = null;
       gpsLayerRef.current = null;
       baseLayerRef.current = null;
+      labelLayerRef.current = null;
+      markersRef.current.clear();
     };
   }, []);
 
-  // The basemap is replaced in place, so markers, GPS and filters survive a
-  // street/satellite switch without recreating the map.
+  // The basemap is replaced in place, so markers, GPS, selection and filters
+  // survive a street/satellite switch without recreating the map.
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
     if (baseLayerRef.current) map.removeLayer(baseLayerRef.current);
+    if (labelLayerRef.current) map.removeLayer(labelLayerRef.current);
     const layer = satellite
       ? L.tileLayer(SATELLITE_TILES, {
           maxZoom: 19,
           attribution: SATELLITE_ATTRIBUTION,
+          zIndex: 1,
         })
       : L.tileLayer(CARTO_API_KEY ? CARTO_TILES : OSM_TILES, {
           maxZoom: 19,
           attribution: CARTO_API_KEY ? CARTO_ATTRIBUTION : OSM_ATTRIBUTION,
           subdomains: "abcd",
+          zIndex: 1,
         });
     layer.addTo(map);
     baseLayerRef.current = layer;
+    let labels: L.TileLayer | null = null;
+    if (satellite) {
+      labels = L.tileLayer(SATELLITE_LABEL_TILES, {
+        maxZoom: 19,
+        pane: "tilePane",
+        zIndex: 2,
+        opacity: 0.95,
+      }).addTo(map);
+      labelLayerRef.current = labels;
+    } else {
+      labelLayerRef.current = null;
+    }
     return () => {
       if (map.hasLayer(layer)) map.removeLayer(layer);
+      if (labels && map.hasLayer(labels)) map.removeLayer(labels);
       if (baseLayerRef.current === layer) baseLayerRef.current = null;
+      if (labelLayerRef.current === labels) labelLayerRef.current = null;
     };
   }, [satellite]);
 
@@ -258,6 +309,7 @@ export function NetworkMap({
     const layer = layerRef.current;
     if (!map || !layer) return;
     layer.clearLayers();
+    markersRef.current.clear();
 
     for (const zone of zones) {
       L.circle([zone.lat, zone.lng], {
@@ -296,7 +348,7 @@ export function NetworkMap({
       const primary =
         group.find((point) => point.color === "#16A34A") ?? group[0];
       const active = group.some((point) => point.active);
-      L.marker([primary.lat, primary.lng], {
+      const marker = L.marker([primary.lat, primary.lng], {
         icon: markerIcon({
           ...primary,
           active,
@@ -309,6 +361,7 @@ export function NetworkMap({
       })
         .bindPopup(popupHtml(group))
         .addTo(layer);
+      for (const point of group) markersRef.current.set(point.id, marker);
     }
 
     const coordinates = [
@@ -324,11 +377,25 @@ export function NetworkMap({
       // Once GPS has centered the map, reactive organization updates must not
       // pull the view away from the user's current location.
       map.fitBounds(L.latLngBounds(coordinates), {
-        padding: [32, 32],
+        padding: [48, 48],
         maxZoom: 13,
       });
     }
   }, [points, routes, zones, focus, groupDuplicateLocations, showGps]);
+
+  // Focus and open the popup for a selected search result without recreating
+  // the map or losing the active layer.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !selectedId) return;
+    const marker = markersRef.current.get(selectedId);
+    if (!marker) return;
+    map.flyTo(marker.getLatLng(), Math.max(map.getZoom(), 14), {
+      animate: true,
+      duration: 0.6,
+    });
+    marker.openPopup();
+  }, [selectedId]);
 
   // Live GPS is intentionally browser-only: coordinates never leave this
   // component and are never written to Convex.
@@ -511,7 +578,7 @@ export function NetworkMap({
     if (gps) coordinates.push([gps.lat, gps.lng]);
     if (coordinates.length > 0) {
       map.fitBounds(L.latLngBounds(coordinates), {
-        padding: [40, 40],
+        padding: [56, 56],
         maxZoom: 14,
       });
     } else {
@@ -519,84 +586,143 @@ export function NetworkMap({
     }
   };
 
+  const hasLegend = Boolean(legend && legend.length > 0);
+
   return (
-    <div className={className}>
-      {!CARTO_API_KEY && !satellite && (
-        <div
-          role="status"
-          className="mb-2 flex items-start gap-2 rounded-xl border border-amber-300/70 bg-amber-50 px-3 py-2 text-[10.5px] leading-5 text-amber-900"
-        >
-          <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
-          <span>
-            CARTO is not configured, so the map is using OpenStreetMap tiles. Add
-            <code className="mx-1 rounded bg-white/70 px-1">VITE_CARTO_API_KEY</code>
-            to the frontend environment to restore CARTO basemaps.
-          </span>
-        </div>
+    <div
+      data-testid="network-map"
+      className={cn(
+        "relative isolate w-full bg-muted/40",
+        height == null ? "h-full min-h-0" : "",
+        className,
       )}
-      <div className="relative">
+      style={height != null ? { height } : undefined}
+    >
+      <div
+        ref={containerRef}
+        className="absolute inset-0 h-full w-full overflow-hidden [&_.leaflet-container]:h-full [&_.leaflet-control-attribution]:rounded-tl-md [&_.leaflet-control-attribution]:bg-card/85 [&_.leaflet-control-attribution]:px-1.5 [&_.leaflet-control-attribution]:text-[9px] [&_.leaflet-control-attribution]:backdrop-blur"
+        role="img"
+        aria-label="Interactive map of verified hospitals, blood banks and your current location"
+      />
+
+      {/* Floating map controls (top-right, inside the viewport). */}
+      <div className="pointer-events-none absolute right-3 top-3 z-[1001] flex max-w-[calc(100%-1.5rem)] flex-col items-end gap-2">
         <div
-          ref={containerRef}
-          style={{ height }}
-          className="w-full overflow-hidden rounded-2xl border border-border bg-muted/40 [&_.leaflet-control-attribution]:text-[9px]"
-          role="img"
-          aria-label="Map of verified hospitals, Red Cross societies and your current location"
-        />
-        {showOrganizationControls && (
-          <div className="absolute right-3 top-3 z-[1000] flex flex-col items-end gap-2">
-            <div className="flex overflow-hidden rounded-xl border border-border bg-card/95 shadow-md backdrop-blur">
-              <button
-                type="button"
-                onClick={() => setSatellite(false)}
-                aria-pressed={!satellite}
-                title="Standard street map"
-                className={`px-2.5 py-1.5 text-[10.5px] font-semibold transition-colors ${
-                  satellite
-                    ? "text-muted-foreground hover:bg-muted"
-                    : "bg-primary text-primary-foreground"
-                }`}
-              >
-                Street
-              </button>
-              <button
-                type="button"
-                onClick={() => setSatellite(true)}
-                aria-pressed={satellite}
-                title="Satellite imagery"
-                className={`border-l border-border px-2.5 py-1.5 text-[10.5px] font-semibold transition-colors ${
-                  satellite
-                    ? "bg-primary text-primary-foreground"
-                    : "text-muted-foreground hover:bg-muted"
-                }`}
-              >
-                Satellite
-              </button>
-            </div>
-            {showGps && (
-              <button
-                type="button"
-                onClick={requestLocation}
-                disabled={gpsStatus === "locating"}
-                aria-label="Show my current location"
-                title="Show my current location"
-                className="flex size-9 items-center justify-center rounded-xl border border-border bg-card/95 text-primary shadow-md backdrop-blur transition-colors hover:bg-muted disabled:opacity-60"
-              >
-                {gpsStatus === "locating" ? (
-                  <Loader2 className="size-4 animate-spin" />
-                ) : (
-                  <LocateFixed className="size-4" />
-                )}
-              </button>
+          role="group"
+          aria-label="Map layer"
+          className="pointer-events-auto flex overflow-hidden rounded-xl border border-border/70 bg-card/92 shadow-lg backdrop-blur-md"
+        >
+          <button
+            type="button"
+            onClick={() => setSatellite(false)}
+            aria-pressed={!satellite}
+            title="Standard street map"
+            className={cn(
+              "inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[10.5px] font-semibold transition-colors",
+              satellite
+                ? "text-muted-foreground hover:bg-muted"
+                : "bg-primary text-primary-foreground",
             )}
+          >
+            <MapIcon className="size-3.5" /> Standard
+          </button>
+          <button
+            type="button"
+            onClick={() => setSatellite(true)}
+            aria-pressed={satellite}
+            title="Satellite imagery"
+            className={cn(
+              "inline-flex items-center gap-1.5 border-l border-border/70 px-2.5 py-1.5 text-[10.5px] font-semibold transition-colors",
+              satellite
+                ? "bg-primary text-primary-foreground"
+                : "text-muted-foreground hover:bg-muted",
+            )}
+          >
+            <Satellite className="size-3.5" /> Satellite
+          </button>
+        </div>
+
+        <div className="pointer-events-auto flex flex-col items-end gap-2">
+          {showGps && (
             <button
               type="button"
-              onClick={resetView}
-              aria-label="Reset map view"
-              title="Reset map view"
-              className="flex size-9 items-center justify-center rounded-xl border border-border bg-card/95 text-foreground shadow-md backdrop-blur transition-colors hover:bg-muted"
+              onClick={requestLocation}
+              disabled={gpsStatus === "locating"}
+              aria-label="Show my current location"
+              title="Show my current location"
+              className="flex size-9 items-center justify-center rounded-xl border border-border/70 bg-card/92 text-primary shadow-lg backdrop-blur-md transition-colors hover:bg-card disabled:opacity-60"
             >
-              <RotateCcw className="size-4" />
+              {gpsStatus === "locating" ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                <LocateFixed className="size-4" />
+              )}
             </button>
+          )}
+          <button
+            type="button"
+            onClick={resetView}
+            aria-label="Reset map view"
+            title="Reset map view"
+            className="flex size-9 items-center justify-center rounded-xl border border-border/70 bg-card/92 text-foreground shadow-lg backdrop-blur-md transition-colors hover:bg-card"
+          >
+            <RotateCcw className="size-4" />
+          </button>
+          {hasLegend && (
+            <button
+              type="button"
+              onClick={() => setLegendOpen((value) => !value)}
+              aria-label={legendOpen ? "Hide map legend" : "Show map legend"}
+              aria-expanded={legendOpen}
+              title={legendOpen ? "Hide map legend" : "Show map legend"}
+              className={cn(
+                "flex size-9 items-center justify-center rounded-xl border border-border/70 bg-card/92 shadow-lg backdrop-blur-md transition-colors hover:bg-card",
+                legendOpen ? "text-primary" : "text-foreground",
+              )}
+            >
+              <Layers className="size-4" />
+            </button>
+          )}
+        </div>
+
+        {hasLegend && legendOpen && (
+          <div className="pointer-events-auto max-h-[min(42dvh,300px)] w-[min(250px,calc(100vw-1.5rem))] overflow-y-auto overflow-x-hidden overscroll-contain rounded-xl border border-border/70 bg-card/92 p-3 shadow-lg backdrop-blur-md [scrollbar-width:thin]">
+            <p className="text-[9.5px] font-bold uppercase tracking-[0.12em] text-muted-foreground">
+              Map legend
+            </p>
+            <div className="mt-2 flex flex-col gap-1.5">
+              {legend!.map((item) => (
+                <span
+                  key={item.label}
+                  className="flex items-start gap-2 text-[10px] font-medium leading-4 text-foreground"
+                  title={item.hint}
+                >
+                  {item.shape === "gps" ? (
+                    <span
+                      aria-hidden
+                      className="mt-0.5 flex size-3 shrink-0 items-center justify-center rounded-full border border-blue-200 bg-blue-100"
+                    >
+                      <span
+                        className="size-1.5 rounded-full border border-white"
+                        style={{ background: item.color }}
+                      />
+                    </span>
+                  ) : (
+                    <span
+                      aria-hidden
+                      className="mt-0.5 size-2.5 shrink-0 rounded-full border-2 border-white shadow-sm"
+                      style={{ background: item.color }}
+                    />
+                  )}
+                  {item.label}
+                </span>
+              ))}
+            </div>
+            {legendNote && (
+              <p className="mt-2 border-t border-border/60 pt-2 text-[9.5px] leading-4 text-muted-foreground">
+                {legendNote}
+              </p>
+            )}
           </div>
         )}
       </div>
@@ -604,48 +730,10 @@ export function NetworkMap({
       {showGps && gpsMessage && (
         <p
           role="status"
-          className="mt-2 rounded-xl border border-amber-300/60 bg-amber-50/70 px-3 py-2 text-[10.5px] leading-5 text-amber-900"
+          className="absolute left-3 right-14 top-16 z-[1001] max-w-md rounded-xl border border-amber-300/70 bg-amber-50/95 px-3 py-2 text-[10.5px] leading-5 text-amber-900 shadow-lg backdrop-blur"
         >
           {gpsMessage}
         </p>
-      )}
-
-      {legend && legend.length > 0 && (
-        <div className="mt-2 rounded-xl border border-border bg-card px-3 py-2">
-          <div className="flex flex-wrap gap-x-4 gap-y-1.5">
-            {legend.map((item) => (
-              <span
-                key={item.label}
-                className="inline-flex items-center gap-1.5 text-[10px] font-medium text-foreground"
-                title={item.hint}
-              >
-                {item.shape === "gps" ? (
-                  <span
-                    aria-hidden
-                    className="flex size-3 items-center justify-center rounded-full border border-blue-200 bg-blue-100"
-                  >
-                    <span
-                      className="size-1.5 rounded-full border border-white"
-                      style={{ background: item.color }}
-                    />
-                  </span>
-                ) : (
-                  <span
-                    aria-hidden
-                    className="size-2.5 rounded-full border-2 border-white shadow-sm"
-                    style={{ background: item.color }}
-                  />
-                )}
-                {item.label}
-              </span>
-            ))}
-          </div>
-          {legendNote && (
-            <p className="mt-1.5 text-[9.5px] leading-4 text-muted-foreground">
-              {legendNote}
-            </p>
-          )}
-        </div>
       )}
     </div>
   );

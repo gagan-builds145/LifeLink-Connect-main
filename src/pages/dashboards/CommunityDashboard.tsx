@@ -1,6 +1,5 @@
 import { api } from "@/convex/_generated/api";
 import { DashboardShell } from "@/components/lifelink/DashboardShell";
-import { RoleSwitcher } from "@/components/lifelink/RoleSwitcher";
 import {
   SectionErrorBoundary,
   SkeletonCards,
@@ -17,17 +16,20 @@ import {
   Settings2,
   CalendarHeart,
   Stethoscope,
+  Users,
 } from "lucide-react";
 import { useSearchParams } from "react-router";
 import { COMMUNITY_SIDEBAR_KEYS } from "@/lib/communityNavigation";
 import { ActivitySection } from "./community/ActivitySection";
 import { DonateSection } from "./community/DonateSection";
-import { OverviewSection } from "./community/OverviewSection";
 import { RequestSection } from "./community/RequestSection";
-import { SettingsSection } from "./community/SettingsSection";
+import { FamilyBillsSection } from "./community/FamilyBillsSection";
+import MemberHomePage from "./MemberHomePage";
+import MemberSettingsPage from "../MemberSettingsPage";
 
 export type SectionKey =
   | "overview"
+  | "family"
   | "donate"
   | "request"
   | "activities"
@@ -35,6 +37,7 @@ export type SectionKey =
 
 const SECTION_KEYS: SectionKey[] = [
   "overview",
+  "family",
   "donate",
   "request",
   "activities",
@@ -43,6 +46,7 @@ const SECTION_KEYS: SectionKey[] = [
 
 const SECTION_LABELS: Record<SectionKey, string> = {
   overview: "Overview",
+  family: "Family & bills",
   donate: "Donate Blood",
   request: "Request Blood",
   activities: "My Activities",
@@ -51,6 +55,7 @@ const SECTION_LABELS: Record<SectionKey, string> = {
 
 const SIDEBAR_META = {
   overview: { label: SECTION_LABELS.overview, icon: HeartPulse },
+  family: { label: SECTION_LABELS.family, icon: Users },
   activities: { label: SECTION_LABELS.activities, icon: Activity },
   settings: { label: SECTION_LABELS.settings, icon: Settings2 },
 } as const;
@@ -71,14 +76,22 @@ export default function CommunityDashboard() {
 
   const me = useQuery(api.profiles.me);
   const overview = useQuery(api.community.overview);
+  const staffDuty = useQuery(api.doctorCare.myStaffTasks);
 
   const go = (next: SectionKey) => {
     const nextParams = new URLSearchParams(params);
     if (next === "overview") nextParams.delete("section");
     else nextParams.set("section", next);
+    nextParams.delete("tab");
+    nextParams.delete("hospital");
     setParams(nextParams);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
+
+  // The Member home page has no sidebar. Other sections keep the existing
+  // community workspace shell so their functionality is not redesigned.
+  if (section === "overview") return <MemberHomePage />;
+  if (section === "settings") return <MemberSettingsPage />;
 
   const navItems = COMMUNITY_SIDEBAR_KEYS.map((key) => ({
     key,
@@ -92,30 +105,11 @@ export default function CommunityDashboard() {
 
   const loading = me === undefined;
   const hasDonor = Boolean(me?.donor);
-  const hasRequestor = Boolean(me?.requestor);
   const isDoctor = Boolean(me?.user.roles.includes("doctor"));
   const isGuardian = Boolean(me?.user.roles.includes("guardian"));
-  const roleLabel =
-    hasDonor && hasRequestor
-      ? "Donor & Requestor"
-      : hasDonor
-        ? "Donor"
-        : hasRequestor
-          ? "Requestor"
-          : "Community";
-  const roleKey =
-    hasDonor && hasRequestor
-      ? "Donor & blood requestor"
-      : hasDonor
-        ? "Blood donor"
-        : hasRequestor
-          ? "Blood requestor"
-          : "Community account";
-  const dashboardTitle = hasDonor
-    ? "Donor dashboard"
-    : hasRequestor
-      ? "Requestor dashboard"
-      : "Community dashboard";
+  const roleLabel = "Member";
+  const roleKey = me?.memberId ? `Member ID ${me.memberId}` : "Member account";
+  const dashboardTitle = "Member Dashboard";
 
   return (
     <DashboardShell
@@ -138,9 +132,12 @@ export default function CommunityDashboard() {
           : isGuardian
             ? { label: "Guardian workspace", href: "/guardian/dashboard", icon: Ambulance }
             : { label: "Register as Guardian", href: "/guardian/onboarding", icon: Ambulance },
+        ...(staffDuty && staffDuty.staffRows.length > 0
+          ? [{ label: "Staff duty", href: "/staff/dashboard", icon: ClipboardList }]
+          : []),
         { label: "Verified blood search", href: "/blood-search", icon: Search },
         { label: "Public donation camps", href: "/donation-camps", icon: CalendarHeart },
-        // A donor dashboard has no request entry point. A requestor-only
+        // A member dashboard has no request entry point. A requestor-only
         // account keeps it to reach its own requests.
         ...(hasDonor
           ? []
@@ -164,15 +161,13 @@ export default function CommunityDashboard() {
         </div>
       ) : (
         <section role="region" aria-label={`${SECTION_LABELS[section]} section`}>
-          <RoleSwitcher className="mb-4 rounded-2xl border border-border bg-card p-4" />
           <SectionErrorBoundary label={section} scope="CommunityDashboard">
-            {section === "overview" && <OverviewSection onNavigate={go} />}
+            {section === "family" && <FamilyBillsSection />}
             {section === "donate" && <DonateSection donor={me?.donor ?? null} onNavigate={go} />}
             {section === "request" && (
               <RequestSection requestor={me?.requestor ?? null} onNavigate={go} />
             )}
             {section === "activities" && <ActivitySection onNavigate={go} />}
-            {section === "settings" && me && <SettingsSection me={me} onNavigate={go} />}
           </SectionErrorBoundary>
         </section>
       )}

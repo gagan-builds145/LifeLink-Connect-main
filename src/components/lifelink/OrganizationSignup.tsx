@@ -41,7 +41,7 @@ export function OrganizationSignup({ type }: { type: "blood_bank" | "hospital" }
   const set = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) =>
     setForm((prev) => ({ ...prev, [key]: value }));
 
-  const dashboard = isBloodBank ? "/blood-bank/dashboard" : "/hospital/dashboard";
+  const dashboard = isBloodBank ? "/blood-bank/dashboard" : "/hospital/command-center";
 
   return (
     <SignupFrame

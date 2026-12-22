@@ -86,4 +86,8 @@ crons.interval(
   internal.ambulances.expireStaleBookings,
 );
 
+// Hospital salary auto-debit is deliberately not scheduled in Phase 1. The
+// legacy job wrote "paid" rows without a verified payment provider. It stays
+// available as an internal no-op until verified payroll payments exist.
+
 export default crons;

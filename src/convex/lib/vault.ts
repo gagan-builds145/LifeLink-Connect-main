@@ -74,10 +74,12 @@ export async function requireReceivingOrg(
   return org;
 }
 
+type OrganizationType = Doc<"organizations">["type"];
+
 export async function requireLinkedOrg(
   ctx: Ctx,
   user: AppUser,
-  types: Array<"red_cross" | "hospital" | "blood_bank"> = [
+  types: ReadonlyArray<OrganizationType> = [
     "red_cross",
     "hospital",
     "blood_bank",

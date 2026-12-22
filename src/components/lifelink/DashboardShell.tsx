@@ -63,6 +63,7 @@ export function DashboardShell({
   children,
   demoData = false,
   accentIcon: AccentIcon = ShieldCheck,
+  fullBleed = false,
 }: {
   roleLabel: string;
   roleKey: string;
@@ -78,6 +79,7 @@ export function DashboardShell({
   children: ReactNode;
   demoData?: boolean;
   accentIcon?: LucideIcon;
+  fullBleed?: boolean;
 }) {
   const { user } = useAuth();
   const myId = useQuery(api.profiles.myLifeLinkId);
@@ -85,6 +87,7 @@ export function DashboardShell({
   const location = useLocationPermission(user?._id);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
+  void fullBleed;
 
   const select = (key: string) => {
     onSelect(key);

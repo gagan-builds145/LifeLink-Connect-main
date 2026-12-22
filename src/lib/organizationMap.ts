@@ -9,9 +9,20 @@ export type OrganizationMapFilter =
   | "red_cross"
   | "own";
 
+export type OrganizationMapOrganizationType =
+  | "hospital"
+  | "red_cross"
+  | "blood_bank"
+  | "pharmacy"
+  | "clinic"
+  | "laboratory"
+  | "ngo"
+  | "ambulance_provider"
+  | "other_employer";
+
 export type OrganizationLocationLike = {
   id: string;
-  type: "hospital" | "red_cross" | "blood_bank";
+  type: OrganizationMapOrganizationType;
   isOwnBase: boolean;
 };
 

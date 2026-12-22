@@ -14,3 +14,4 @@ ml_service/.pytest_cache/
 # copies live in docs/ and these names stay untracked as a precaution.
 DEPLOYMENT_REPORT.md
 PHASE3_SECURITY_AUDIT.md
+/freebuff-publish/freebuff-sites-build/

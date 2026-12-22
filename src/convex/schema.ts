@@ -2,7 +2,17 @@ import { authTables } from "@convex-dev/auth/server";
 import { defineSchema, defineTable } from "convex/server";
 import { Infer, v } from "convex/values";
 import {
+  admissionOutcomeValidator,
+  billPaymentMethodValidator,
+  familyRelationValidator,
   aiDatasetStageValidator,
+  bedCountsValidator,
+  bedTypeRowValidator,
+  hospitalOxygenValidator,
+  hospitalTypeValidator,
+  clinicalEventKindValidator,
+  patientAdmissionStatusValidator,
+  patientDocumentKindValidator,
   bloodGroupSourceValidator,
   guardianApplicationStatusValidator,
   guardianDocumentKindValidator,
@@ -28,12 +38,19 @@ import {
   linkStatusValidator,
   maintenanceStatusValidator,
   missionEventValidator,
+  staffRoleValidator,
   missionStateValidator,
   notificationChannelValidator,
   notificationJobStatusValidator,
   notificationKindValidator,
+  orgMembershipStatusValidator,
+  orgRoleValidator,
   orgStatusValidator,
   orgTypeValidator,
+  payrollPermissionValidator,
+  payrollRuleSetStatusValidator,
+  payrollRuleValidator,
+  payrollSettingStatusValidator,
   preflightCheckValidator,
   requestStatusValidator,
   requestorTypeValidator,
@@ -60,6 +77,11 @@ export const ROLES = {
   HOSPITAL: "hospital",
   /** Added by a hospital only. Never offered at sign-up. */
   DOCTOR: "doctor",
+  NURSE: "nurse",
+  WARD_BOY: "ward_boy",
+  ADMINISTRATIVE_STAFF: "administrative_staff",
+  TECHNICAL_STAFF: "technical_staff",
+  COMMON_STAFF: "common_staff",
   GUARDIAN: "guardian",
   DRONE_OPS: "drone_ops",
   USER: "user",
@@ -91,6 +113,8 @@ const schema = defineSchema(
       phone: v.optional(v.string()),
       profileCompleted: v.optional(v.boolean()),
       suspended: v.optional(v.boolean()),
+      // Profile photo uploaded by any account role (Convex file storage).
+      avatarStorageId: v.optional(v.id("_storage")),
       createdAt: v.optional(v.number()),
     })
       .index("email", ["email"])
@@ -117,6 +141,11 @@ const schema = defineSchema(
       // status is introduced separately. It is never derived from Aadhaar.
       bloodGroupSource: v.optional(bloodGroupSourceValidator),
       bloodGroupUpdatedAt: v.optional(v.number()),
+      // Optional geographic and identity fields for the Member registration flow.
+      state: v.optional(v.string()),
+      district: v.optional(v.string()),
+      pincode: v.optional(v.string()),
+      memberProfileId: v.optional(v.id("memberProfiles")),
       isDemo: v.optional(v.boolean()),
       createdAt: v.number(),
       updatedAt: v.number(),
@@ -139,6 +168,117 @@ const schema = defineSchema(
     })
       .index("by_user", ["userId"])
       .index("by_life_link_id", ["lifeLinkId"]),
+
+    /** General Member account details. Blood-donation fields stay in donorProfiles. */
+    memberProfiles: defineTable({
+      userId: v.id("users"),
+      fullName: v.string(),
+      phone: v.string(),
+      dateOfBirth: v.string(),
+      state: v.string(),
+      district: v.string(),
+      pincode: v.string(),
+      /** One-way token of the Aadhaar number. The full number is never stored. */
+      aadhaarToken: v.string(),
+      aadhaarLast4: v.string(),
+      createdAt: v.number(),
+      updatedAt: v.number(),
+    }).index("by_user", ["userId"]),
+
+    /** Permanent, unique geographic Member IDs. Legacy LL-D IDs stay in lifeLinkIds. */
+    memberIds: defineTable({
+      userId: v.id("users"),
+      memberId: v.string(),
+      stateCode: v.string(),
+      districtCode: v.string(),
+      /** Old donor/LifeLink ID retained so historical links keep working. */
+      legacyId: v.optional(v.string()),
+      roleAtCreation: v.string(),
+      createdAt: v.number(),
+    })
+      .index("by_user", ["userId"])
+      .index("by_member_id", ["memberId"])
+      .index("by_legacy_id", ["legacyId"]),
+
+    /** Password verifier for Member accounts. Never stores plaintext. */
+    memberCredentials: defineTable({
+      userId: v.id("users"),
+      passwordHash: v.string(),
+      passwordSalt: v.string(),
+      updatedAt: v.number(),
+    }).index("by_user", ["userId"]),
+
+    /** Pending email-change verification codes. Only the code hash is stored. */
+    memberEmailChanges: defineTable({
+      userId: v.id("users"),
+      newEmail: v.string(),
+      codeHash: v.string(),
+      expiresAt: v.number(),
+      attempts: v.number(),
+      createdAt: v.number(),
+    }).index("by_user", ["userId"]),
+
+    /** Notification preferences for Member accounts. */
+    memberNotificationPrefs: defineTable({
+      userId: v.id("users"),
+      emailUpdates: v.boolean(),
+      appointmentReminders: v.boolean(),
+      bloodDonationInvites: v.boolean(),
+      updatedAt: v.number(),
+    }).index("by_user", ["userId"]),
+
+    /** Administrator-managed promotional carousel cards on the Member home page. */
+    memberAds: defineTable({
+      title: v.string(),
+      description: v.string(),
+      campaign: v.string(),
+      imageStorageId: v.optional(v.id("_storage")),
+      imageUrl: v.optional(v.string()),
+      link: v.optional(v.string()),
+      sortOrder: v.number(),
+      active: v.boolean(),
+      /** Campaign window in epoch milliseconds. Absent means no bound. */
+      startsAt: v.optional(v.number()),
+      endsAt: v.optional(v.number()),
+      createdByUserId: v.id("users"),
+      createdAt: v.number(),
+      updatedAt: v.number(),
+    })
+      .index("by_active_sort", ["active", "sortOrder"])
+      .index("by_campaign", ["campaign"]),
+
+    /** Home blood sample collection requests (diagnostic test, not blood donation). */
+    bloodTestBookings: defineTable({
+      userId: v.id("users"),
+      memberId: v.string(),
+      testId: v.string(),
+      testName: v.string(),
+      testKind: v.string(),
+      sampleType: v.string(),
+      fasting: v.string(),
+      date: v.string(),
+      timeSlot: v.string(),
+      addressLine: v.string(),
+      city: v.string(),
+      state: v.string(),
+      pincode: v.string(),
+      phone: v.string(),
+      status: v.union(
+        v.literal("requested"),
+        v.literal("confirmed"),
+        v.literal("collected"),
+        v.literal("report_ready"),
+        v.literal("cancelled"),
+      ),
+      reference: v.string(),
+      notes: v.optional(v.string()),
+      createdAt: v.number(),
+      updatedAt: v.number(),
+      cancelledAt: v.optional(v.number()),
+    })
+      .index("by_user", ["userId"])
+      .index("by_user_date", ["userId", "date"])
+      .index("by_reference", ["reference"]),
 
     requestorProfiles: defineTable({
       userId: v.id("users"),
@@ -176,6 +316,35 @@ const schema = defineSchema(
       autoAllocate: v.optional(v.boolean()),
       searchRadiusKm: v.optional(v.number()),
       protectedReserveDefault: v.optional(v.number()),
+      // Hospital profile photo and the departments / doctor types it offers.
+      photoStorageId: v.optional(v.id("_storage")),
+      departments: v.optional(v.array(v.string())),
+      // Hospital basic details collected by the sign-up wizard.
+      hospitalType: v.optional(hospitalTypeValidator),
+      yearEstablished: v.optional(v.number()),
+      state: v.optional(v.string()),
+      pincode: v.optional(v.string()),
+      emergencyPhone: v.optional(v.string()),
+      googleMapsUrl: v.optional(v.string()),
+      parking: v.optional(v.boolean()),
+      cafeteria: v.optional(v.boolean()),
+      open24x7: v.optional(v.boolean()),
+      // Bed counts shown to donors (general ward, ICU, emergency, ...).
+      beds: v.optional(bedCountsValidator),
+      /** Bed types added at sign-up, including custom types and daily cost. */
+      bedTypes: v.optional(v.array(bedTypeRowValidator)),
+      /** Oxygen supply details collected at sign-up. */
+      oxygen: v.optional(hospitalOxygenValidator),
+      /** Beds currently occupied, by the same categories as `beds`. */
+      bedsOccupied: v.optional(bedCountsValidator),
+      /** Payroll jurisdiction defaults; detailed settings live in payrollSettings. */
+      countryCode: v.optional(v.string()),
+      jurisdiction: v.optional(v.string()),
+      /** Explicit link created by a safe migration from legacy profile tables. */
+      legacySourceKind: v.optional(
+        v.union(v.literal("pharmacy_profile"), v.literal("guardian_profile")),
+      ),
+      legacySourceId: v.optional(v.string()),
       isDemo: v.optional(v.boolean()),
       createdAt: v.number(),
       updatedAt: v.number(),
@@ -183,7 +352,8 @@ const schema = defineSchema(
       .index("by_type", ["type"])
       .index("by_org_id", ["orgId"])
       .index("by_creator", ["createdByUserId"])
-      .index("by_city", ["city"]),
+      .index("by_city", ["city"])
+      .index("by_legacy_source", ["legacySourceKind", "legacySourceId"]),
 
     inventory: defineTable({
       organizationId: v.id("organizations"),
@@ -516,6 +686,8 @@ const schema = defineSchema(
 
     auditLogs: defineTable({
       actorUserId: v.optional(v.id("users")),
+      /** Department dashboard session that performed the action. Never a token. */
+      actorSessionId: v.optional(v.string()),
       actorRole: v.string(),
       action: v.string(),
       entityType: v.string(),
@@ -1435,7 +1607,7 @@ const schema = defineSchema(
       createdAt: v.number(),
     }).index("by_booking", ["bookingId"]),
 
-    /** A pharmacy account that can read medicine receipts by donor ID. */
+    /** A pharmacy account that can read medicine receipts by member ID. */
     pharmacyProfiles: defineTable({
       userId: v.id("users"),
       name: v.string(),
@@ -1447,9 +1619,657 @@ const schema = defineSchema(
       updatedAt: v.number(),
     }).index("by_user", ["userId"]),
 
+    /* ---------------------------------------------------------------- *
+     * Hospital admin, staff, payroll, admissions and billing
+     * ---------------------------------------------------------------- */
+
+    /** Hospital admin password (salted hash). OTP is always also required. */
+    hospitalAdminSettings: defineTable({
+      organizationId: v.id("organizations"),
+      passwordHash: v.string(),
+      passwordSalt: v.string(),
+      updatedByUserId: v.optional(v.id("users")),
+      updatedAt: v.number(),
+    }).index("by_organization", ["organizationId"]),
+
+    /** One-time codes for the hospital admin page. Only a salted hash is stored. */
+    hospitalAdminOtps: defineTable({
+      organizationId: v.id("organizations"),
+      userId: v.id("users"),
+      codeHash: v.string(),
+      codeSalt: v.string(),
+      expiresAt: v.number(),
+      attempts: v.number(),
+      consumedAt: v.optional(v.number()),
+      createdAt: v.number(),
+    }).index("by_org_user", ["organizationId", "userId"]),
+
+    /** Unlocked hospital admin sessions (short-lived, per account and org). */
+    hospitalAdminSessions: defineTable({
+      organizationId: v.id("organizations"),
+      userId: v.id("users"),
+      expiresAt: v.number(),
+      createdAt: v.number(),
+    }).index("by_org_user", ["organizationId", "userId"]),
+
+    /** Employee types and their payroll rules, set by the hospital admin. */
+    hospitalEmployeeTypes: defineTable({
+      organizationId: v.id("organizations"),
+      key: v.string(),
+      name: v.string(),
+      pfPercent: v.number(),
+      insurancePercent: v.number(),
+      otherPercent: v.number(),
+      paidHolidaysPerYear: v.number(),
+      paidLeavesPerYear: v.number(),
+      paidLeaveTypes: v.array(v.string()),
+      defaultAnnualSalary: v.optional(v.number()),
+      isBuiltIn: v.boolean(),
+      createdAt: v.number(),
+      updatedAt: v.number(),
+    })
+      .index("by_organization", ["organizationId"])
+      .index("by_org_key", ["organizationId", "key"]),
+
+    /** Staff leave records. Paid days never cut salary; unpaid days do. */
+    staffLeaveRequests: defineTable({
+      organizationId: v.id("organizations"),
+      staffProfileId: v.id("doctorProfiles"),
+      staffUserId: v.id("users"),
+      staffId: v.string(),
+      staffName: v.string(),
+      leaveType: v.string(),
+      fromDate: v.string(),
+      toDate: v.string(),
+      days: v.number(),
+      paidDays: v.number(),
+      unpaidDays: v.number(),
+      reason: v.optional(v.string()),
+      createdByUserId: v.id("users"),
+      createdAt: v.number(),
+    })
+      .index("by_organization", ["organizationId"])
+      .index("by_staff", ["staffProfileId"]),
+
+    /**
+     * Legacy monthly salary ledger rows. Existing rows are preserved as
+     * read-only history. Phase 1 blocks new rows and does not treat these as
+     * verified payment evidence.
+     */
+    salaryPayments: defineTable({
+      organizationId: v.id("organizations"),
+      staffProfileId: v.id("doctorProfiles"),
+      staffUserId: v.id("users"),
+      staffId: v.string(),
+      staffName: v.string(),
+      staffRole: v.string(),
+      month: v.string(),
+      annualSalary: v.number(),
+      gross: v.number(),
+      pf: v.number(),
+      insurance: v.number(),
+      other: v.number(),
+      unpaidLeaveDays: v.number(),
+      unpaidLeaveDeduction: v.number(),
+      net: v.number(),
+      method: v.literal("lifelink"),
+      status: v.literal("paid"),
+      note: v.optional(v.string()),
+      paidByUserId: v.optional(v.id("users")),
+      paidAt: v.number(),
+    })
+      .index("by_organization", ["organizationId"])
+      .index("by_org_month", ["organizationId", "month"])
+      .index("by_staff", ["staffProfileId"]),
+
+    /** Monthly auto-debit instruction (legacy, disabled in Phase 1). */
+    payrollSchedules: defineTable({
+      organizationId: v.id("organizations"),
+      dayOfMonth: v.number(),
+      time: v.string(),
+      enabled: v.boolean(),
+      lastRunMonth: v.optional(v.string()),
+      updatedByUserId: v.optional(v.id("users")),
+      updatedAt: v.number(),
+    }).index("by_organization", ["organizationId"]),
+
+    /* ---------------------------------------------------------------- *
+     * LifeLink Payroll Phase 1: organisation membership and security
+     * ---------------------------------------------------------------- */
+
+    /**
+     * Shared organisation membership. A user can hold one membership per
+     * organisation and can belong to several organisations safely. Payroll
+     * access is granted per membership, never from users.organizationId alone.
+     */
+    organizationMembers: defineTable({
+      organizationId: v.id("organizations"),
+      userId: v.id("users"),
+      /** Linked existing doctorProfiles row, when this member is also staff. */
+      staffProfileId: v.optional(v.id("doctorProfiles")),
+      status: orgMembershipStatusValidator,
+      role: orgRoleValidator,
+      permissions: v.array(payrollPermissionValidator),
+      invitedByUserId: v.optional(v.id("users")),
+      invitedAt: v.optional(v.number()),
+      expiresAt: v.optional(v.number()),
+      activatedAt: v.optional(v.number()),
+      suspendedAt: v.optional(v.number()),
+      revokedAt: v.optional(v.number()),
+      createdAt: v.number(),
+      updatedAt: v.number(),
+    })
+      .index("by_org_user", ["organizationId", "userId"])
+      .index("by_user", ["userId"])
+      .index("by_organization", ["organizationId"])
+      .index("by_org_status", ["organizationId", "status"])
+      .index("by_staff_profile", ["staffProfileId"]),
+
+    /**
+     * Organisation payroll activation and jurisdiction configuration. No
+     * payroll access exists until an authorised member activates this row.
+     */
+    payrollSettings: defineTable({
+      organizationId: v.id("organizations"),
+      status: payrollSettingStatusValidator,
+      countryCode: v.string(),
+      jurisdiction: v.string(),
+      currency: v.string(),
+      /** Integer minor units: paise for INR, cents for USD, etc. */
+      moneyScale: v.number(),
+      activatedAt: v.optional(v.number()),
+      activatedByUserId: v.optional(v.id("users")),
+      suspendedAt: v.optional(v.number()),
+      updatedAt: v.number(),
+    }).index("by_organization", ["organizationId"]),
+
+    /**
+     * Versioned, effective-dated statutory rule configuration. No PF, ESI,
+     * professional tax or TDS rates are hardcoded; legal values must be stored
+     * in explicit rule-set versions for each country and jurisdiction.
+     */
+    payrollRuleSets: defineTable({
+      countryCode: v.string(),
+      jurisdiction: v.string(),
+      version: v.string(),
+      effectiveFrom: v.string(),
+      effectiveTo: v.optional(v.string()),
+      status: payrollRuleSetStatusValidator,
+      currency: v.string(),
+      rules: v.array(payrollRuleValidator),
+      notes: v.optional(v.string()),
+      createdByUserId: v.optional(v.id("users")),
+      createdAt: v.number(),
+      updatedAt: v.number(),
+    })
+      .index("by_jurisdiction_status", ["countryCode", "jurisdiction", "status"])
+      .index("by_jurisdiction_effective", [
+        "countryCode",
+        "jurisdiction",
+        "effectiveFrom",
+      ]),
+
+    /** Append-only payroll audit events with masked before/after metadata. */
+    payrollAuditEvents: defineTable({
+      organizationId: v.id("organizations"),
+      actorUserId: v.optional(v.id("users")),
+      actorLabel: v.optional(v.string()),
+      eventType: v.string(),
+      targetType: v.string(),
+      targetId: v.string(),
+      changes: v.optional(
+        v.array(
+          v.object({
+            field: v.string(),
+            before: v.optional(v.string()),
+            after: v.optional(v.string()),
+          }),
+        ),
+      ),
+      detail: v.optional(v.string()),
+      createdAt: v.number(),
+    })
+      .index("by_organization", ["organizationId"])
+      .index("by_org_created", ["organizationId", "createdAt"])
+      .index("by_actor", ["actorUserId"]),
+
+    /** Patient admitted to one hospital. */
+    patientAdmissions: defineTable({
+      organizationId: v.id("organizations"),
+      donorUserId: v.id("users"),
+      donorProfileId: v.id("donorProfiles"),
+      donorId: v.string(),
+      patientName: v.string(),
+      phone: v.string(),
+      email: v.optional(v.string()),
+      address: v.string(),
+      city: v.string(),
+      bloodGroup: bloodGroupValidator,
+      gender: v.optional(v.string()),
+      dateOfBirth: v.string(),
+      roomNumber: v.string(),
+      ward: v.optional(v.string()),
+      disease: v.string(),
+      doctorProfileId: v.optional(v.id("doctorProfiles")),
+      doctorId: v.optional(v.string()),
+      doctorName: v.optional(v.string()),
+      hasInsurance: v.boolean(),
+      insurerName: v.optional(v.string()),
+      status: patientAdmissionStatusValidator,
+      outcome: v.optional(admissionOutcomeValidator),
+      notes: v.optional(v.string()),
+      dischargeNotes: v.optional(v.string()),
+      admittedAt: v.number(),
+      dischargedAt: v.optional(v.number()),
+      createdByUserId: v.id("users"),
+      createdAt: v.number(),
+      updatedAt: v.number(),
+    })
+      .index("by_organization", ["organizationId"])
+      .index("by_donor_id", ["donorId"])
+      .index("by_donor_user", ["donorUserId"])
+      .index("by_org_status", ["organizationId", "status"]),
+
+    /** Documents uploaded by this hospital for a patient (never donor history). */
+    hospitalPatientDocuments: defineTable({
+      organizationId: v.id("organizations"),
+      donorUserId: v.id("users"),
+      donorProfileId: v.id("donorProfiles"),
+      donorId: v.string(),
+      admissionId: v.optional(v.id("patientAdmissions")),
+      uploadedByUserId: v.id("users"),
+      storageId: v.id("_storage"),
+      fileName: v.string(),
+      contentType: v.string(),
+      kind: patientDocumentKindValidator,
+      createdAt: v.number(),
+    })
+      .index("by_organization", ["organizationId"])
+      .index("by_org_donor", ["organizationId", "donorUserId"])
+      .index("by_donor_user", ["donorUserId"])
+      .index("by_admission", ["admissionId"]),
+
+    /** Bill created by the hospital for a patient and sent to the member ID. */
+    hospitalBills: defineTable({
+      organizationId: v.id("organizations"),
+      admissionId: v.optional(v.id("patientAdmissions")),
+      /** Account that owns the member ID, so the bill reaches the donor and family. */
+      donorUserId: v.optional(v.id("users")),
+      donorId: v.string(),
+      patientName: v.string(),
+      billNumber: v.string(),
+      items: v.array(
+        v.object({
+          service: v.string(),
+          quantity: v.number(),
+          rate: v.number(),
+          amount: v.number(),
+        }),
+      ),
+      subtotal: v.number(),
+      discount: v.number(),
+      taxPercent: v.number(),
+      tax: v.number(),
+      /** Payable amount shown to the donor and family. Can be edited after payment. */
+      total: v.number(),
+      /** Difference added or removed when the payable amount is edited directly. */
+      adjustment: v.optional(v.number()),
+      notes: v.optional(v.string()),
+      createdByUserId: v.id("users"),
+      createdAt: v.number(),
+      updatedAt: v.optional(v.number()),
+      editedAt: v.optional(v.number()),
+      editedByUserId: v.optional(v.id("users")),
+    })
+      .index("by_organization", ["organizationId"])
+      .index("by_donor_id", ["donorId"])
+      .index("by_donor_user", ["donorUserId"])
+      .index("by_admission", ["admissionId"]),
+
+    /** Payments against a hospital bill: LifeLink Pay by donor/family or cash by hospital. */
+    hospitalBillPayments: defineTable({
+      organizationId: v.id("organizations"),
+      billId: v.id("hospitalBills"),
+      donorId: v.string(),
+      amount: v.number(),
+      method: billPaymentMethodValidator,
+      paidByUserId: v.id("users"),
+      paidByName: v.string(),
+      /** Relation of the paying family member, when paid by connected family. */
+      payerRelation: v.optional(v.string()),
+      note: v.optional(v.string()),
+      createdAt: v.number(),
+    })
+      .index("by_bill", ["billId"])
+      .index("by_organization", ["organizationId"])
+      .index("by_donor_id", ["donorId"]),
+
+    /** Family link request between two LifeLink accounts. Accepted links build the family tree. */
+    familyConnections: defineTable({
+      requesterUserId: v.id("users"),
+      requesterName: v.string(),
+      requesterLifeLinkId: v.string(),
+      memberUserId: v.id("users"),
+      memberName: v.string(),
+      memberLifeLinkId: v.string(),
+      relation: familyRelationValidator,
+      status: v.union(v.literal("pending"), v.literal("accepted"), v.literal("declined")),
+      createdAt: v.number(),
+      respondedAt: v.optional(v.number()),
+    })
+      .index("by_requester", ["requesterUserId"])
+      .index("by_member", ["memberUserId"]),
+
+    /**
+     * Private information request, like an Instagram private account follow
+     * request. A family member must ask before seeing bills and reports, and
+     * the owner must accept. `relation` is the requester's relation to the owner.
+     */
+    familyInfoRequests: defineTable({
+      requesterUserId: v.id("users"),
+      requesterName: v.string(),
+      requesterLifeLinkId: v.string(),
+      targetUserId: v.id("users"),
+      targetName: v.string(),
+      targetLifeLinkId: v.string(),
+      relation: v.optional(v.string()),
+      status: v.union(v.literal("pending"), v.literal("accepted"), v.literal("declined")),
+      createdAt: v.number(),
+      respondedAt: v.optional(v.number()),
+    })
+      .index("by_pair", ["requesterUserId", "targetUserId"])
+      .index("by_requester", ["requesterUserId"])
+      .index("by_target", ["targetUserId"]),
+
+    /**
+     * Achievement uploaded by the hospital admin or reception desk. People are
+     * tagged by their own IDs (member ID / LifeLink ID or staff ID).
+     */
+    hospitalAchievements: defineTable({
+      organizationId: v.id("organizations"),
+      title: v.string(),
+      description: v.string(),
+      achievedOn: v.optional(v.string()),
+      imageStorageId: v.optional(v.id("_storage")),
+      imageContentType: v.optional(v.string()),
+      tags: v.array(
+        v.object({
+          id: v.string(),
+          name: v.string(),
+          kind: v.union(v.literal("donor"), v.literal("staff"), v.literal("account")),
+          label: v.string(),
+          userId: v.optional(v.id("users")),
+        }),
+      ),
+      createdByUserId: v.id("users"),
+      createdByName: v.string(),
+      createdAt: v.number(),
+    })
+      .index("by_organization", ["organizationId"])
+      .index("by_created", ["createdAt"]),
+
+    /** Hospital bill layout: prefix, tax, footer and uploaded format file. */
+    hospitalBillingSettings: defineTable({
+      organizationId: v.id("organizations"),
+      billPrefix: v.string(),
+      taxPercent: v.number(),
+      footerNote: v.optional(v.string()),
+      templateStorageId: v.optional(v.id("_storage")),
+      templateName: v.optional(v.string()),
+      updatedByUserId: v.optional(v.id("users")),
+      updatedAt: v.number(),
+    }).index("by_organization", ["organizationId"]),
+
+    /** Equipment bought by the hospital. */
+    hospitalEquipment: defineTable({
+      organizationId: v.id("organizations"),
+      name: v.string(),
+      quantity: v.number(),
+      cost: v.number(),
+      purchasedAt: v.string(),
+      vendor: v.optional(v.string()),
+      notes: v.optional(v.string()),
+      createdByUserId: v.id("users"),
+      createdAt: v.number(),
+    }).index("by_organization", ["organizationId"]),
+
+    /** Operations and births recorded by the hospital for its stats. */
+    hospitalClinicalEvents: defineTable({
+      organizationId: v.id("organizations"),
+      kind: clinicalEventKindValidator,
+      date: v.string(),
+      patientName: v.optional(v.string()),
+      doctorProfileId: v.optional(v.id("doctorProfiles")),
+      doctorId: v.optional(v.string()),
+      doctorName: v.optional(v.string()),
+      notes: v.optional(v.string()),
+      createdByUserId: v.id("users"),
+      createdAt: v.number(),
+    }).index("by_organization", ["organizationId"]),
+
+    /** What donors see when they search for this hospital. */
+    hospitalPublicSettings: defineTable({
+      organizationId: v.id("organizations"),
+      listed: v.boolean(),
+      showBeds: v.boolean(),
+      showDoctors: v.boolean(),
+      showPhone: v.boolean(),
+      showAddress: v.boolean(),
+      description: v.optional(v.string()),
+      updatedByUserId: v.optional(v.id("users")),
+      updatedAt: v.number(),
+    }).index("by_organization", ["organizationId"]),
+
+    /** A doctor linked to a nurse or ward boy of the same hospital. */
+    doctorStaffConnections: defineTable({
+      organizationId: v.id("organizations"),
+      doctorProfileId: v.id("doctorProfiles"),
+      doctorUserId: v.id("users"),
+      doctorId: v.string(),
+      staffProfileId: v.id("doctorProfiles"),
+      staffId: v.string(),
+      staffUserId: v.id("users"),
+      staffName: v.string(),
+      staffRole: v.string(),
+      createdAt: v.number(),
+    })
+      .index("by_doctor_profile", ["doctorProfileId"])
+      .index("by_doctor_staff", ["doctorProfileId", "staffProfileId"]),
+
+    /** Medicine task a doctor sends to a nurse or ward boy of the same hospital. */
+    staffCareTasks: defineTable({
+      organizationId: v.id("organizations"),
+      doctorProfileId: v.id("doctorProfiles"),
+      doctorUserId: v.id("users"),
+      doctorId: v.string(),
+      doctorName: v.string(),
+      staffProfileId: v.id("doctorProfiles"),
+      staffId: v.string(),
+      staffUserId: v.id("users"),
+      staffName: v.string(),
+      staffRole: v.string(),
+      donorId: v.string(),
+      patientName: v.string(),
+      medicine: v.string(),
+      note: v.optional(v.string()),
+      status: v.union(v.literal("pending"), v.literal("given")),
+      completedAt: v.optional(v.number()),
+      createdAt: v.number(),
+    })
+      .index("by_organization", ["organizationId"])
+      .index("by_staff_user", ["staffUserId"])
+      .index("by_staff_profile", ["staffProfileId"]),
+
+    /** Doctor's appointment hours for one date, set by the receptionist. */
+    doctorSchedules: defineTable({
+      organizationId: v.id("organizations"),
+      doctorProfileId: v.id("doctorProfiles"),
+      doctorId: v.string(),
+      doctorName: v.string(),
+      date: v.string(),
+      startTime: v.string(),
+      endTime: v.string(),
+      slotMinutes: v.number(),
+      updatedByUserId: v.id("users"),
+      createdAt: v.number(),
+      updatedAt: v.number(),
+    })
+      .index("by_org_date", ["organizationId", "date"])
+      .index("by_doctor_date", ["doctorProfileId", "date"]),
+
+    /** Appointment booked by the hospital receptionist for one doctor. */
+    doctorAppointments: defineTable({
+      organizationId: v.id("organizations"),
+      doctorProfileId: v.id("doctorProfiles"),
+      doctorId: v.string(),
+      doctorName: v.string(),
+      date: v.string(),
+      time: v.string(),
+      patientName: v.string(),
+      donorId: v.optional(v.string()),
+      phone: v.optional(v.string()),
+      reason: v.optional(v.string()),
+      status: v.union(v.literal("booked"), v.literal("cancelled")),
+      createdByUserId: v.id("users"),
+      createdAt: v.number(),
+      updatedAt: v.number(),
+    })
+      .index("by_org_date", ["organizationId", "date"])
+      .index("by_doctor_date", ["doctorProfileId", "date"]),
+
+    /** Daily presence of hospital staff, marked by the receptionist. */
+    staffAttendance: defineTable({
+      organizationId: v.id("organizations"),
+      staffProfileId: v.id("doctorProfiles"),
+      staffId: v.string(),
+      staffName: v.string(),
+      staffRole: v.string(),
+      date: v.string(),
+      present: v.boolean(),
+      markedByUserId: v.id("users"),
+      createdAt: v.number(),
+      updatedAt: v.number(),
+    })
+      .index("by_org_date", ["organizationId", "date"])
+      .index("by_staff_date", ["staffProfileId", "date"]),
+
+    /* ---------------------------------------------------------------- *
+     * Hospital department dashboards (admin, billing, lab, pharmacy, reception)
+     * ---------------------------------------------------------------- */
+
+    /**
+     * One row per default hospital department dashboard. Each row carries the
+     * dashboard ID shown only on the hospital admin page, the password set by
+     * the hospital admin and the data connection settings. Department staff
+     * sign in on a common login page with the dashboard ID and password.
+     */
+    hospitalDepartmentDashboards: defineTable({
+      organizationId: v.id("organizations"),
+      key: v.union(
+        v.literal("administration_billing"),
+        v.literal("laboratory"),
+        v.literal("pharmacy"),
+        v.literal("reception"),
+      ),
+      name: v.string(),
+      dashboardId: v.string(),
+      passwordHash: v.optional(v.string()),
+      passwordSalt: v.optional(v.string()),
+      passwordUpdatedAt: v.optional(v.number()),
+      /** For whom the dashboard data is connected (for example this hospital only). */
+      dataScope: v.string(),
+      /** What type of data the dashboard shows or extracts. */
+      dataTypes: v.array(v.string()),
+      createdAt: v.number(),
+      updatedAt: v.number(),
+    })
+      .index("by_organization", ["organizationId"])
+      .index("by_org_key", ["organizationId", "key"])
+      .index("by_dashboard_id", ["dashboardId"]),
+
+    /** Short-lived sessions created by the common department login page. */
+    hospitalDepartmentSessions: defineTable({
+      dashboardRowId: v.id("hospitalDepartmentDashboards"),
+      organizationId: v.id("organizations"),
+      key: v.union(
+        v.literal("administration_billing"),
+        v.literal("laboratory"),
+        v.literal("pharmacy"),
+        v.literal("reception"),
+      ),
+      tokenHash: v.string(),
+      expiresAt: v.number(),
+      createdAt: v.number(),
+    })
+      .index("by_token_hash", ["tokenHash"])
+      .index("by_dashboard_row", ["dashboardRowId"]),
+
+    /**
+     * Short-lived upload authorisation issued to a laboratory dashboard
+     * session. The report file can attach only with the matching token and
+     * only once.
+     */
+    hospitalDepartmentUploads: defineTable({
+      organizationId: v.id("organizations"),
+      dashboardRowId: v.id("hospitalDepartmentDashboards"),
+      sessionId: v.id("hospitalDepartmentSessions"),
+      key: v.literal("laboratory"),
+      uploadTokenHash: v.string(),
+      expiresAt: v.number(),
+      usedAt: v.optional(v.number()),
+      storageId: v.optional(v.id("_storage")),
+      createdAt: v.number(),
+    })
+      .index("by_token_hash", ["uploadTokenHash"])
+      .index("by_dashboard_row", ["dashboardRowId"])
+      .index("by_storage_id", ["storageId"]),
+
+    /** Laboratory reports uploaded by the laboratory dashboard and stored by member ID. */
+    hospitalLabReports: defineTable({
+      organizationId: v.id("organizations"),
+      donorId: v.string(),
+      /** Present for donor profiles. Member accounts without a donor profile have no row here. */
+      donorProfileId: v.optional(v.id("donorProfiles")),
+      donorUserId: v.id("users"),
+      patientName: v.string(),
+      testName: v.string(),
+      reportDate: v.string(),
+      summary: v.string(),
+      resultStatus: v.optional(v.string()),
+      fileName: v.optional(v.string()),
+      contentType: v.optional(v.string()),
+      storageId: v.optional(v.id("_storage")),
+      uploadedByLabel: v.string(),
+      createdAt: v.number(),
+    })
+      .index("by_organization", ["organizationId"])
+      .index("by_org_donor", ["organizationId", "donorId"])
+      .index("by_donor_user", ["donorUserId"])
+      .index("by_donor_id", ["donorId"])
+      .index("by_storage_id", ["storageId"]),
+
+    /** Medicines dispensed by the hospital pharmacy dashboard, used for sales counts. */
+    pharmacyDispenses: defineTable({
+      organizationId: v.id("organizations"),
+      donorId: v.string(),
+      receiptId: v.optional(v.id("medicineReceipts")),
+      items: v.array(
+        v.object({
+          name: v.string(),
+          quantity: v.number(),
+        }),
+      ),
+      totalUnits: v.number(),
+      dispensedByLabel: v.string(),
+      createdAt: v.number(),
+    })
+      .index("by_organization", ["organizationId"])
+      .index("by_org_donor", ["organizationId", "donorId"])
+      .index("by_org_receipt", ["organizationId", "receiptId"]),
+
     /**
      * One row per doctor per hospital. A hospital adds a doctor by email and
-     * donor ID; the hospital creates the doctor ID from its own name.
+     * member ID; the hospital creates the doctor ID from its own name.
      *
      * A doctor who works at more than one hospital has one row for each, and
      * `active` marks the hospital the doctor is currently working in.
@@ -1465,6 +2285,39 @@ const schema = defineSchema(
       fullName: v.string(),
       email: v.string(),
       active: v.boolean(),
+      /** Staff category. Missing values (older rows) are treated as "doctor". */
+      staffRole: v.optional(staffRoleValidator),
+      /** Employee type key for salary rules. Absent means the staff role key. */
+      employeeTypeKey: v.optional(v.string()),
+      /** HR and contact details entered by the hospital admin. */
+      phone: v.optional(v.string()),
+      dateOfBirth: v.optional(v.string()),
+      annualSalary: v.optional(v.number()),
+      /** Doctors are shown to donors unless the hospital hides them. */
+      publicVisible: v.optional(v.boolean()),
+      // Public-facing details entered by the hospital.
+      photoStorageId: v.optional(v.id("_storage")),
+      /** Doctor type: Specialist, Surgeon, Duty doctor, Consultant, ... */
+      specialty: v.optional(v.string()),
+      experienceYears: v.optional(v.number()),
+      achievements: v.optional(v.string()),
+      operationsCount: v.optional(v.number()),
+      // Staff details collected by the hospital sign-up wizard.
+      qualification: v.optional(v.string()),
+      registrationNumber: v.optional(v.string()),
+      department: v.optional(v.string()),
+      consultationTimings: v.optional(v.string()),
+      shiftTimings: v.optional(v.string()),
+      employmentType: v.optional(v.string()),
+      joiningDate: v.optional(v.string()),
+      availabilityStatus: v.optional(v.string()),
+      designation: v.optional(v.string()),
+      staffCategory: v.optional(v.string()),
+      jobRole: v.optional(v.string()),
+      gender: v.optional(v.string()),
+      shift: v.optional(v.string()),
+      attendanceStatus: v.optional(v.string()),
+      leaveStatus: v.optional(v.string()),
       createdAt: v.number(),
     })
       .index("by_user", ["userId"])
@@ -1521,7 +2374,7 @@ const schema = defineSchema(
       status: v.union(v.literal("booked"), v.literal("cancelled")),
       /** Requirements shown to the donor when they booked. */
       requirements: v.string(),
-      /** When hospital staff entered this donor ID at the desk. */
+      /** When hospital staff entered this member ID at the desk. */
       servedAt: v.optional(v.number()),
       /**
        * Travel distance in km, worked out once at booking time from the donor's

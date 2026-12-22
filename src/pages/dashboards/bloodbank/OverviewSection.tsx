@@ -94,7 +94,7 @@ export function OverviewSection({
     <div className="mt-4 space-y-5">
       {analytics?.demoDataPresent && <DemoDataBanner />}
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-3 xl:grid-cols-3">
         <StatCard
           label="Registered donors"
           value={analytics?.kpis.donors ?? "—"}

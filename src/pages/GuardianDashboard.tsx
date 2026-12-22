@@ -11,11 +11,12 @@ import {
   Plus,
   Route,
   ShieldCheck,
+  Wallet,
 } from "lucide-react";
+import { useNavigate } from "react-router";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { DashboardShell } from "@/components/lifelink/DashboardShell";
-import { RoleSwitcher } from "@/components/lifelink/RoleSwitcher";
 import { EmptyState, StatusBadge } from "@/components/lifelink/ui-bits";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -46,6 +47,7 @@ const emptyVehicle = {
 };
 
 export default function GuardianDashboard() {
+  const navigate = useNavigate();
   const overview = useQuery(api.ambulances.guardianOverview);
   const setOnline = useMutation(api.ambulances.setGuardianOnline);
   const upsert = useMutation(api.ambulances.upsertAmbulance);
@@ -110,6 +112,7 @@ export default function GuardianDashboard() {
       { key: "fleet", label: "My fleet", icon: Ambulance, badge: ambulances.length },
       { key: "active", label: "Active journeys", icon: Route, badge: active.length },
       { key: "history", label: "Booking history", icon: Clock3 },
+      { key: "payroll", label: "Payroll", icon: Wallet },
     ],
     [ambulances.length, active.length],
   );
@@ -411,7 +414,13 @@ export default function GuardianDashboard() {
       title="Guardian ambulance dashboard"
       items={navItems}
       active={tab}
-      onSelect={(key) => setTab(key as Tab)}
+      onSelect={(key) => {
+        if (key === "payroll") {
+          navigate("/payroll");
+          return;
+        }
+        setTab(key as Tab);
+      }}
       onProfile={() => setTab("overview")}
       accentIcon={Ambulance}
       quickLinks={[
@@ -510,7 +519,6 @@ export default function GuardianDashboard() {
                       Going online requires an approved application and valid documents.
                     </p>
                   )}
-                  <RoleSwitcher />
                   </div>
                 </div>
 

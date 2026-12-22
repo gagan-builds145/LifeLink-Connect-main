@@ -262,7 +262,7 @@ export default function RequestDetail() {
       <SiteHeader />
       <main className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
         <Link
-          to={isRedCross ? "/red-cross/dashboard" : isHospital ? "/hospital/dashboard" : "/dashboard"}
+          to={isRedCross ? "/red-cross/dashboard" : isHospital ? "/hospital/command-center" : "/dashboard"}
           className="mb-4 inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-muted-foreground hover:text-primary"
         >
           <ArrowLeft className="size-3.5" />

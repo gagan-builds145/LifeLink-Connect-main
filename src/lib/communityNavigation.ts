@@ -5,6 +5,7 @@
  */
 export const COMMUNITY_SIDEBAR_KEYS = [
   "overview",
+  "family",
   "activities",
   "settings",
 ] as const;

@@ -2,6 +2,7 @@ import { api } from "@/convex/_generated/api";
 import { DashboardShell } from "@/components/lifelink/DashboardShell";
 import { SectionErrorBoundary } from "@/components/lifelink/SectionErrorBoundary";
 import { DemoBadge, StatCard } from "@/components/lifelink/ui-bits";
+import AdminMemberAdsSection from "./dashboards/admin/AdminMemberAdsSection";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/hooks/use-auth";
@@ -20,6 +21,7 @@ import {
   GitBranch,
   Hospital,
   Loader2,
+  Megaphone,
   Radio,
   ScrollText,
   ServerCog,
@@ -305,6 +307,7 @@ export default function AdminConsole() {
     { key: "safety", label: "Safety & notifications", icon: Siren, badge: overview?.anomalies.critical },
     { key: "ambulance", label: "Guardian applications", icon: Ambulance, badge: overview?.ambulance.pendingGuardians },
     { key: "ml", label: "AI / ML registry", icon: BrainCircuit },
+    { key: "ads", label: "Member advertisements", icon: Megaphone },
     { key: "security", label: "Security monitoring", icon: ShieldAlert, badge: securityCounts?.unresolved },
     { key: "audit", label: "Audit trail", icon: ScrollText },
   ];
@@ -334,7 +337,7 @@ export default function AdminConsole() {
           <SectionErrorBoundary key={tab} label={tab} scope="AdminConsole">
           {tab === "overview" && (
             <div className="space-y-4">
-              <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-4">
+              <div className="grid grid-cols-2 gap-2.5 xl:grid-cols-4">
                 <StatCard
                   label="Verified institutions"
                   value={overview.organizations.verified}
@@ -499,7 +502,7 @@ export default function AdminConsole() {
                 title="Verified facilities and transfer authority"
                 action={<span className="text-[10px] text-muted-foreground">{verified.length} facilities</span>}
               >
-                <div className="overflow-x-auto">
+                <div className="hidden overflow-x-auto sm:block">
                   <table className="w-full border-collapse text-left">
                     <thead>
                       <tr className="border-b border-border text-[8.5px] uppercase tracking-[0.08em] text-muted-foreground">
@@ -548,6 +551,40 @@ export default function AdminConsole() {
                       ))}
                     </tbody>
                   </table>
+                </div>
+                <div className="space-y-2 sm:hidden">
+                  {verified.map((facility) => (
+                    <div
+                      key={facility._id}
+                      className="rounded-xl border border-border bg-background p-2.5 text-[10px]"
+                    >
+                      <div className="flex flex-wrap items-center gap-1">
+                        <span className="font-semibold">{facility.name}</span>
+                        {facility.isDemo && <DemoBadge />}
+                      </div>
+                      <p className="mt-0.5 capitalize text-muted-foreground">
+                        {facility.type.replace("_", " ")} · {facility.city}
+                      </p>
+                      <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <span
+                          className={cn(
+                            "rounded-full px-1.5 py-0.5 text-[8.5px] font-bold",
+                            facility.transferAuthorized
+                              ? "bg-teal-50 text-teal-700"
+                              : "bg-muted text-muted-foreground",
+                          )}
+                        >
+                          {facility.transferAuthorized ? "authorised" : "disabled"}
+                        </span>
+                        <span className="text-muted-foreground">
+                          Auto: {facility.autoAllocate ? "yes" : "no"}
+                        </span>
+                        <span className="text-muted-foreground">
+                          Reserve: {facility.protectedReserveDefault} u
+                        </span>
+                      </div>
+                    </div>
+                  ))}
                 </div>
               </Panel>
 
@@ -808,7 +845,7 @@ export default function AdminConsole() {
                     No synchronisation has run yet.
                   </p>
                 ) : (
-                  <div className="overflow-x-auto">
+                  <div className="hidden overflow-x-auto sm:block">
                     <table className="w-full border-collapse text-left">
                       <thead>
                         <tr className="border-b border-border text-[8.5px] uppercase tracking-[0.08em] text-muted-foreground">
@@ -861,6 +898,46 @@ export default function AdminConsole() {
                         ))}
                       </tbody>
                     </table>
+                  </div>
+                )}
+                {(runs ?? []).length > 0 && (
+                  <div className="space-y-2 sm:hidden">
+                    {(runs ?? []).map((syncRun) => (
+                      <div
+                        key={syncRun._id}
+                        className="rounded-xl border border-border bg-background p-2.5 text-[9.5px]"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <p className="font-semibold">
+                            {syncRun.integrationLabel}{" "}
+                            {syncRun.isMock && (
+                              <span className="text-[8px] font-bold uppercase text-amber-700">
+                                mock
+                              </span>
+                            )}
+                          </p>
+                          <span
+                            className={cn(
+                              "font-semibold capitalize",
+                              syncRun.status === "success"
+                                ? "text-teal-700"
+                                : syncRun.status === "failed"
+                                  ? "text-rose-700"
+                                  : "text-muted-foreground",
+                            )}
+                          >
+                            {syncRun.status}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 text-muted-foreground">
+                          {syncRun.organizationName} · {formatRelative(syncRun.startedAt)}
+                        </p>
+                        <p className="mt-1 text-muted-foreground">
+                          Read/Applied: {syncRun.recordsRead}/{syncRun.recordsApplied}
+                        </p>
+                        <p className="mt-1 break-words text-rose-700">{syncRun.error ?? "—"}</p>
+                      </div>
+                    ))}
                   </div>
                 )}
               </Panel>
@@ -981,7 +1058,7 @@ export default function AdminConsole() {
                     No notification jobs have been queued.
                   </p>
                 ) : (
-                  <div className="max-h-[360px] overflow-y-auto">
+                  <div className="hidden max-h-[360px] overflow-auto sm:block">
                     <table className="w-full border-collapse text-left">
                       <thead>
                         <tr className="border-b border-border text-[8.5px] uppercase tracking-[0.08em] text-muted-foreground">
@@ -1029,6 +1106,41 @@ export default function AdminConsole() {
                     </table>
                   </div>
                 )}
+                {(queue ?? []).length > 0 && (
+                  <div className="max-h-[360px] space-y-2 overflow-y-auto sm:hidden">
+                    {(queue ?? []).map((job) => (
+                      <div
+                        key={job._id}
+                        className="rounded-xl border border-border bg-background p-2.5 text-[9.5px]"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-semibold capitalize">{job.channel}</span>
+                          <span
+                            className={cn(
+                              "font-semibold capitalize",
+                              job.status === "failed"
+                                ? "text-rose-700"
+                                : job.status === "sent"
+                                  ? "text-teal-700"
+                                  : "text-muted-foreground",
+                            )}
+                          >
+                            {job.status}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 break-words font-medium">{job.subject}</p>
+                        <p className="mt-1 text-muted-foreground">
+                          Attempts: {job.attempts} · Next retry:{" "}
+                          {job.nextAttemptAt ? formatRelative(job.nextAttemptAt) : "—"}
+                        </p>
+                        <p className="mt-0.5 text-muted-foreground">
+                          Created: {formatRelative(job.createdAt)}
+                        </p>
+                        <p className="mt-1 break-words text-rose-700">{job.lastError ?? "—"}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
                 <p className="mt-2 text-[9px] leading-4 text-muted-foreground">
                   Push notifications are not implemented. Missing email/SMS credentials mark jobs{" "}
                   <code className="rounded bg-muted px-1">skipped_no_provider</code> rather than
@@ -1040,7 +1152,7 @@ export default function AdminConsole() {
 
           {tab === "ambulance" && (
             <div className="space-y-4">
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
                 <StatCard label="Guardian providers" value={overview?.ambulance.guardians ?? 0} hint={`${overview?.ambulance.pendingGuardians ?? 0} awaiting document review`} icon={Ambulance} />
                 <StatCard label="Ambulances" value={overview?.ambulance.vehicles ?? 0} hint={`${overview?.ambulance.availableVehicles ?? 0} available`} icon={Truck} />
                 <StatCard label="Active bookings" value={overview?.ambulance.activeBookings ?? 0} hint="Requested through in transit" icon={Activity} />
@@ -1211,7 +1323,7 @@ export default function AdminConsole() {
                   </span>
                 }
               >
-                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
                   <div className="rounded-lg border border-border bg-background p-2.5">
                     <p className="text-[8px] uppercase tracking-[0.08em] text-muted-foreground">Used / capacity</p>
                     <p className="mt-1 text-[13px] font-extrabold">
@@ -1261,7 +1373,7 @@ export default function AdminConsole() {
                     <p className="text-[8px] text-muted-foreground">Recorded by the Convex backend</p>
                   </div>
                   {mlTelemetry && mlTelemetry.models.length > 0 ? (
-                    <div className="mt-1.5 overflow-x-auto">
+                    <div className="mt-1.5 hidden overflow-x-auto sm:block">
                       <table className="w-full min-w-[520px] border-collapse text-left text-[9px]">
                         <thead className="text-[8px] uppercase tracking-[0.08em] text-muted-foreground">
                           <tr>
@@ -1293,7 +1405,52 @@ export default function AdminConsole() {
                         </tbody>
                       </table>
                     </div>
-                  ) : (
+                  ) : null}
+                  {mlTelemetry && mlTelemetry.models.length > 0 && (
+                    <div className="mt-1.5 space-y-2 sm:hidden">
+                      {mlTelemetry.models.map((row) => (
+                        <div
+                          key={row.modelKind}
+                          className="rounded-xl border border-border bg-background p-2.5 text-[9.5px]"
+                        >
+                          <p className="font-semibold capitalize">{row.modelKind.replace(/_/g, " ")}</p>
+                          <div className="mt-1 grid grid-cols-2 gap-x-3 gap-y-1 text-[9px]">
+                            <div className="flex justify-between gap-2">
+                              <span className="text-muted-foreground">p50</span>
+                              <span>{row.p50LatencyMs != null ? `${row.p50LatencyMs} ms` : "—"}</span>
+                            </div>
+                            <div className="flex justify-between gap-2">
+                              <span className="text-muted-foreground">p95</span>
+                              <span>{row.p95LatencyMs != null ? `${row.p95LatencyMs} ms` : "—"}</span>
+                            </div>
+                            <div className="flex justify-between gap-2">
+                              <span className="text-muted-foreground">Calls</span>
+                              <span>{row.okCount + row.errorCount}</span>
+                            </div>
+                            <div className="flex justify-between gap-2">
+                              <span className="text-muted-foreground">Failures</span>
+                              <span className={cn(row.errorCount > 0 ? "font-semibold text-destructive" : "")}>
+                                {row.errorCount}
+                              </span>
+                            </div>
+                            <div className="flex justify-between gap-2">
+                              <span className="text-muted-foreground">Fallbacks</span>
+                              <span>{row.fallbackCount}</span>
+                            </div>
+                            <div className="flex justify-between gap-2">
+                              <span className="text-muted-foreground">Last success</span>
+                              <span>
+                                {row.lastSuccessAt
+                                  ? new Date(row.lastSuccessAt).toLocaleString()
+                                  : "Never recorded"}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {!(mlTelemetry && mlTelemetry.models.length > 0) && (
                     <p className="mt-2 text-[10px] text-muted-foreground">
                       No backend-to-service inference has been recorded yet. Latency, failure and fallback counts stay empty rather than being estimated.
                     </p>
@@ -1702,9 +1859,11 @@ export default function AdminConsole() {
             </div>
           )}
 
+          {tab === "ads" && <AdminMemberAdsSection />}
+
           {tab === "security" && (
             <div className="space-y-4">
-              <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-4">
+              <div className="grid grid-cols-2 gap-2.5 xl:grid-cols-4">
                 <StatCard
                   label="Unresolved events"
                   value={securityCounts?.unresolved ?? 0}

@@ -773,15 +773,32 @@ describe("Convex donor fallback and notifications", () => {
       }),
     );
 
-    const result = await t.action(internal.notificationsQueue.dispatchPending, {});
-    expect(result).toMatchObject({ processed: 1, sent: 0, failed: 0, skipped: 1, retrying: 0 });
-    const job = await t.run((ctx) => ctx.db.get(jobId));
-    expect(job?.status).toBe("skipped_no_provider");
-    expect(job?.attempts).toBe(1);
-    expect(job?.lastError).toContain("RESEND_API_KEY");
+    // A local .env.local may hold real provider keys. Clear them so this test
+    // always runs against the missing-provider path it checks.
+    const providerKeys = [
+      "BREVO_API_KEY",
+      "BREVO_FROM_EMAIL",
+      "RESEND_API_KEY",
+      "RESEND_FROM_EMAIL",
+    ] as const;
+    const savedEnv = providerKeys.map((key) => process.env[key]);
+    for (const key of providerKeys) delete process.env[key];
+    try {
+      const result = await t.action(internal.notificationsQueue.dispatchPending, {});
+      expect(result).toMatchObject({ processed: 1, sent: 0, failed: 0, skipped: 1, retrying: 0 });
+      const job = await t.run((ctx) => ctx.db.get(jobId));
+      expect(job?.status).toBe("skipped_no_provider");
+      expect(job?.attempts).toBe(1);
+      expect(job?.lastError).toContain("RESEND_API_KEY");
 
-    const second = await t.action(internal.notificationsQueue.dispatchPending, {});
-    expect(second.processed).toBe(0);
+      const second = await t.action(internal.notificationsQueue.dispatchPending, {});
+      expect(second.processed).toBe(0);
+    } finally {
+      providerKeys.forEach((key, index) => {
+        if (savedEnv[index] === undefined) delete process.env[key];
+        else process.env[key] = savedEnv[index];
+      });
+    }
   });
 });
 

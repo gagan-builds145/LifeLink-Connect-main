@@ -47,7 +47,7 @@ export default function SignupRequestor() {
 
         <div className="flex flex-col gap-2 sm:flex-row">
           <Button asChild className="h-11 flex-1 gap-2">
-            <Link to="/signup/hospital">
+            <Link to="/hospital/onboarding">
               <Building2 className="size-4" />
               Hospital registration
             </Link>

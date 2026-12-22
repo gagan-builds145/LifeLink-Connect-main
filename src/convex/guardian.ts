@@ -705,7 +705,7 @@ export const listApplications = query({
 
 /**
  * One account, two roles: link a Guardian application to the signed-in donor.
- * The donor ID is validated server-side against the authenticated user; an
+ * The member ID is validated server-side against the authenticated user; an
  * invalid ID or an ID owned by somebody else produces the same generic error.
  */
 export const registerExistingDonor = mutation({
@@ -720,7 +720,7 @@ export const registerExistingDonor = mutation({
     }
     const donorId = args.donorId.trim().toUpperCase();
     if (!/^LL-D-\d{4,}$/.test(donorId)) {
-      throw new Error("Enter your LifeLink Donor ID (for example LL-D-0001).");
+      throw new Error("Enter your LifeLink Member ID (for example LL-D-0001).");
     }
     const donor = await ctx.db
       .query("donorProfiles")
@@ -728,7 +728,7 @@ export const registerExistingDonor = mutation({
       .unique();
     // Never reveal whether the ID exists but belongs to someone else.
     if (!donor || donor.userId !== user._id) {
-      throw new Error("That Donor ID could not be matched to your signed-in account.");
+      throw new Error("That Member ID could not be matched to your signed-in account.");
     }
 
     const now = Date.now();

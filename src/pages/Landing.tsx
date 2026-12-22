@@ -1,6 +1,6 @@
 import { api } from "@/convex/_generated/api";
 import { EcosystemScene, NetworkDiagram, RecordsFlow } from "@/components/landing/visuals";
-import { WorkflowTimeline, type WorkflowStep } from "@/components/landing/WorkflowTimeline";
+import { WorkflowAnimation, type WorkflowStep } from "@/components/landing/WorkflowAnimation";
 import { SiteFooter } from "@/components/lifelink/SiteFooter";
 import { SiteHeader } from "@/components/lifelink/SiteHeader";
 import { SectionHeading } from "@/components/lifelink/ui-bits";
@@ -8,17 +8,10 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { useAuth } from "@/hooks/use-auth";
 import { dashboardPathForRole, hasDashboardRole } from "@/lib/roles";
-import { BLOOD_GROUPS, CITIES, COMPONENTS, COMPONENT_LABELS, MATCHING_DISCLAIMER, type Component } from "@/lib/blood";
+import { MATCHING_DISCLAIMER } from "@/lib/blood";
 import { cn } from "@/lib/utils";
 import { useMutation, useQuery } from "convex/react";
 import { motion, useReducedMotion } from "framer-motion";
@@ -55,7 +48,7 @@ import {
   Users,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Link, useLocation, useNavigate } from "react-router";
+import { Link, useLocation } from "react-router";
 import { toast } from "sonner";
 
 const fadeUp = {
@@ -137,15 +130,15 @@ const AMBULANCE_WORKFLOW: WorkflowStep[] = [
 const ROLES = [
   {
     icon: HeartHandshake,
-    title: "Donors",
-    blurb: "Give blood on your own terms, with a clear view of what is asked and why.",
+    title: "Members",
+    blurb: "One account for appointments, blood donation, ambulance requests and prescriptions.",
     features: [
-      "Manage your donor profile and availability",
-      "Receive compatible donation invitations",
-      "Accept or decline any invitation",
-      "View donation history and your own records",
+      "Get a permanent State-District Member ID",
+      "Book appointments and request an ambulance",
+      "Donate blood and receive compatible invitations",
+      "View prescriptions and your own records",
     ],
-    action: { label: "Join as a donor", href: "/signup/donor" },
+    action: { label: "Join as a Member", href: "/signup/member" },
     tone: "bg-rose-50 text-rose-700 border-rose-200/70",
   },
   {
@@ -158,7 +151,7 @@ const ROLES = [
       "Upload donor medical records",
       "Track request and transfer workflows",
     ],
-    action: { label: "Register a hospital", href: "/signup/hospital" },
+    action: { label: "Register a hospital", href: "/hospital/onboarding" },
     tone: "bg-primary/8 text-primary border-primary/20",
   },
   {
@@ -238,96 +231,15 @@ const CAPABILITIES = [
 
 const WHY = [
   { icon: Droplets, title: "Coordinated blood supply", body: "One request, one ledger, one visible status from verification to receipt." },
-  { icon: ShieldCheck, title: "Role-based dashboards", body: "Donors, hospitals, blood banks, Guardians and admins each get their own workspace." },
+  { icon: ShieldCheck, title: "Role-based dashboards", body: "Members, hospitals, blood banks, Guardians and admins each get their own workspace." },
   { icon: HeartHandshake, title: "Donor invitation management", body: "Invitations go to eligible, consented donors — and they can always decline." },
   { icon: Truck, title: "Inventory & transfer tracking", body: "Reservation, dispatch and receipt are recorded against the same units." },
   { icon: Ambulance, title: "Ambulance coordination", body: "One-tap booking routed to approved Guardian providers who accept or decline." },
-  { icon: FileText, title: "Secure donor medical records", body: "Documents are linked to a LifeLink ID and shared only with authorization." },
-  { icon: BadgeCheck, title: "Unique LifeLink IDs", body: "A stable identifier for a donor record, used for permitted lookups." },
+  { icon: FileText, title: "Secure Member medical records", body: "Documents are linked to a Member ID and shared only with authorization." },
+  { icon: BadgeCheck, title: "Unique Member IDs", body: "A permanent geographic identifier for a Member, used for permitted lookups." },
   { icon: Sparkles, title: "Operational intelligence", body: "Forecasts and anomaly flags support planning. Rules and clinicians decide." },
 ] as const;
 
-function AvailabilitySearch() {
-  const navigate = useNavigate();
-  const [group, setGroup] = useState<string>("O+");
-  const [component, setComponent] = useState<Component>("red_cells");
-  const [city, setCity] = useState<string>("Pune");
-
-  return (
-    <div className="rounded-2xl border border-border bg-card p-3.5">
-      <div className="grid gap-2.5 sm:grid-cols-[110px_1fr_1fr_auto]">
-        <div>
-          <Label className="mb-1 block text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground">
-            Blood group
-          </Label>
-          <Select value={group} onValueChange={setGroup}>
-            <SelectTrigger className="w-full" aria-label="Blood group">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {BLOOD_GROUPS.map((g) => (
-                <SelectItem key={g} value={g}>
-                  {g}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <div>
-          <Label className="mb-1 block text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground">
-            Component
-          </Label>
-          <Select value={component} onValueChange={(value) => setComponent(value as Component)}>
-            <SelectTrigger className="w-full" aria-label="Blood component">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {COMPONENTS.map((c) => (
-                <SelectItem key={c} value={c}>
-                  {COMPONENT_LABELS[c]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <div>
-          <Label className="mb-1 block text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground">
-            City
-          </Label>
-          <Select value={city} onValueChange={setCity}>
-            <SelectTrigger className="w-full" aria-label="City">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {CITIES.map((c) => (
-                <SelectItem key={c} value={c}>
-                  {c}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <div className="flex items-end">
-          <Button
-            className="h-9 w-full gap-1.5 sm:w-auto"
-            onClick={() =>
-              navigate(
-                `/blood-search?group=${encodeURIComponent(group)}&component=${encodeURIComponent(component)}&city=${encodeURIComponent(city)}`,
-              )
-            }
-          >
-            <Search className="size-3.5" />
-            Search
-          </Button>
-        </div>
-      </div>
-      <p className="mt-2.5 text-[10.5px] leading-4 text-muted-foreground">
-        Availability is reported, not guaranteed. Final compatibility, screening and issue
-        are confirmed by medical staff.
-      </p>
-    </div>
-  );
-}
 
 function ContactForm() {
   const submit = useMutation(api.contact.submit);
@@ -480,7 +392,7 @@ export default function Landing() {
             aria-hidden
             className="absolute inset-0 bg-grid opacity-35 [mask-image:linear-gradient(to_bottom,black,transparent_88%)]"
           />
-          <div className="relative mx-auto grid w-full max-w-7xl items-center gap-12 px-4 pb-16 pt-12 sm:px-6 lg:grid-cols-[1.02fr_0.98fr] lg:gap-10 lg:px-8 lg:pb-24 lg:pt-16">
+          <div className="relative mx-auto grid w-full max-w-7xl items-center gap-8 px-4 pb-10 pt-8 sm:gap-12 sm:px-6 sm:pb-16 sm:pt-12 lg:grid-cols-[1.02fr_0.98fr] lg:gap-10 lg:px-8 lg:pb-24 lg:pt-16">
             <motion.div initial={reduce ? false : { opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6 }}>
               <span className="inline-flex items-center gap-2 rounded-full border border-primary/15 bg-card/80 px-3 py-1.5 text-[10.5px] font-bold uppercase tracking-[0.16em] text-primary">
                 <span className="relative flex size-1.5">
@@ -490,19 +402,19 @@ export default function Landing() {
                 One verified healthcare network
               </span>
 
-              <h1 className="mt-5 max-w-[640px] text-balance font-display text-[38px] font-extrabold leading-[1.03] tracking-[-0.045em] sm:text-[52px] lg:text-[58px]">
+              <h1 className="mt-4 max-w-[640px] text-balance font-display text-[32px] font-extrabold leading-[1.05] tracking-[-0.04em] sm:mt-5 sm:text-[52px] sm:leading-[1.03] sm:tracking-[-0.045em] lg:text-[58px]">
                 Blood, records and
                 <span className="block text-foreground/85">emergency transport,</span>
                 <span className="text-gradient-medical block">in one place.</span>
               </h1>
 
-              <p className="mt-5 max-w-xl text-pretty text-[14.5px] leading-7 text-muted-foreground">
-                LifeLink connects donors, hospitals, blood banks and ambulance providers
+              <p className="mt-4 max-w-xl text-pretty text-[14px] leading-6 text-muted-foreground sm:mt-5 sm:text-[14.5px] sm:leading-7">
+                LifeLink connects Members, hospitals, blood banks and ambulance providers
                 through one coordinated network. Every record, request and handoff stays
                 visible to the people allowed to act on it.
               </p>
 
-              <div className="mt-7 flex flex-wrap gap-2.5">
+              <div className="mt-5 flex flex-wrap gap-2.5 sm:mt-7">
                 <Button asChild size="lg" className="h-11 gap-2 px-5">
                   <Link to={nextStep}>
                     {nextStepLabel ?? "Get Started"}
@@ -558,25 +470,24 @@ export default function Landing() {
               className="space-y-3"
             >
               <EcosystemScene />
-              <AvailabilitySearch />
             </motion.div>
           </div>
         </section>
 
         {/* TRUST STRIP */}
         <section className="border-b border-border bg-card/60">
-          <div className="mx-auto grid w-full max-w-7xl gap-3 px-4 py-5 sm:grid-cols-2 sm:px-6 lg:grid-cols-4 lg:px-8">
+          <div className="mx-auto grid w-full max-w-7xl grid-cols-2 gap-2.5 px-4 py-4 sm:gap-3 sm:px-6 sm:py-5 lg:grid-cols-4 lg:px-8">
             {statCards.map((item) => (
               <div
                 key={item.label}
-                className="flex items-center gap-3 rounded-2xl border border-border bg-background/70 px-3.5 py-3"
+                className="flex items-center gap-2.5 rounded-2xl border border-border bg-background/70 px-3 py-2.5 sm:gap-3 sm:px-3.5 sm:py-3"
               >
-                <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/8 text-primary">
-                  <item.icon className="size-4" />
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-primary/8 text-primary sm:size-9">
+                  <item.icon className="size-3.5 sm:size-4" />
                 </span>
-                <div>
-                  <p className="font-display text-[20px] font-extrabold leading-none">{item.value}</p>
-                  <p className="mt-1 text-[9.5px] font-medium uppercase leading-4 tracking-[0.1em] text-muted-foreground">
+                <div className="min-w-0">
+                  <p className="font-display text-[18px] font-extrabold leading-none sm:text-[20px]">{item.value}</p>
+                  <p className="mt-1 text-[9px] font-medium uppercase leading-4 tracking-[0.06em] text-muted-foreground sm:text-[9.5px] sm:tracking-[0.1em]">
                     {item.label}
                   </p>
                 </div>
@@ -587,7 +498,7 @@ export default function Landing() {
 
         {/* HOW IT WORKS */}
         <section id="how-it-works" className="border-b border-border bg-muted/25">
-          <div className="mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 lg:px-8 lg:py-20">
+          <div className="mx-auto w-full max-w-7xl px-4 py-10 sm:px-6 sm:py-16 lg:px-8 lg:py-20">
             <motion.div {...fadeUp}>
               <SectionHeading
                 eyebrow="How it works"
@@ -601,8 +512,12 @@ export default function Landing() {
               />
             </motion.div>
 
-            <div className="mt-10">
-              <WorkflowTimeline steps={BLOOD_WORKFLOW} label="Blood supply coordination" />
+            <div className="mt-6 sm:mt-10">
+              <WorkflowAnimation
+                steps={BLOOD_WORKFLOW}
+                label="Blood supply coordination"
+                tone="blood"
+              />
               <div className="mt-4 flex flex-col gap-3 rounded-2xl border border-amber-200/70 bg-amber-50/60 p-4 sm:flex-row sm:items-center sm:justify-between">
                 <p className="max-w-3xl text-[11.5px] leading-5 text-amber-900">
                   <strong>A donor invitation is not confirmed blood inventory.</strong> An
@@ -618,8 +533,12 @@ export default function Landing() {
               </div>
             </div>
 
-            <div className="mt-12">
-              <WorkflowTimeline steps={AMBULANCE_WORKFLOW} label="Ambulance coordination" />
+            <div className="mt-8 sm:mt-12">
+              <WorkflowAnimation
+                steps={AMBULANCE_WORKFLOW}
+                label="Ambulance coordination"
+                tone="ambulance"
+              />
               <p className="mt-4 text-[11.5px] leading-5 text-muted-foreground">
                 A one-tap request does not require a destination. Estimated arrival times,
                 routes and availability are only shown when a provider's own journey data
@@ -631,7 +550,7 @@ export default function Landing() {
         </section>
 
         {/* ROLES */}
-        <section id="roles" className="mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 lg:px-8 lg:py-20">
+        <section id="roles" className="mx-auto w-full max-w-7xl px-4 py-10 sm:px-6 sm:py-16 lg:px-8 lg:py-20">
           <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
             <motion.div {...fadeUp}>
               <SectionHeading
@@ -647,20 +566,20 @@ export default function Landing() {
             </Button>
           </div>
 
-          <div className="mt-10 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="mt-6 grid gap-2.5 sm:mt-10 sm:gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {ROLES.map((role, index) => (
               <motion.div
                 key={role.title}
                 {...fadeUp}
                 transition={{ ...fadeUp.transition, delay: (index % 3) * 0.06 }}
-                className="group flex h-full flex-col rounded-2xl border border-border bg-card p-5 transition-all hover:-translate-y-0.5 hover:border-primary/25 hover:shadow-[0_18px_44px_-34px_oklch(0.245_0.042_258/0.55)]"
+                className="group flex h-full flex-col rounded-2xl border border-border bg-card p-4 transition-all hover:-translate-y-0.5 hover:border-primary/25 hover:shadow-[0_18px_44px_-34px_oklch(0.245_0.042_258/0.55)] sm:p-5"
               >
-                <span className={cn("flex size-11 items-center justify-center rounded-2xl border", role.tone)}>
-                  <role.icon className="size-5" />
+                <span className={cn("flex size-10 items-center justify-center rounded-2xl border sm:size-11", role.tone)}>
+                  <role.icon className="size-4.5 sm:size-5" />
                 </span>
-                <h3 className="mt-4 text-[16px] font-bold">{role.title}</h3>
-                <p className="mt-1.5 text-[12px] leading-5 text-muted-foreground">{role.blurb}</p>
-                <ul className="mt-4 flex-1 space-y-1.5">
+                <h3 className="mt-3 text-[15px] font-bold sm:mt-4 sm:text-[16px]">{role.title}</h3>
+                <p className="mt-1.5 text-[11.5px] leading-5 text-muted-foreground sm:text-[12px]">{role.blurb}</p>
+                <ul className="mt-3 flex-1 space-y-1 sm:mt-4 sm:space-y-1.5">
                   {role.features.map((feature) => (
                     <li key={feature} className="flex items-start gap-1.5 text-[11.5px] leading-5 text-muted-foreground">
                       <CheckCircle2 className="mt-0.5 size-3 shrink-0 text-teal-600" />
@@ -670,7 +589,7 @@ export default function Landing() {
                 </ul>
                 <Link
                   to={role.action.href}
-                  className="mt-4 inline-flex items-center gap-1 text-[11.5px] font-semibold text-primary"
+                  className="mt-3 inline-flex items-center gap-1 text-[11.5px] font-semibold text-primary sm:mt-4"
                 >
                   {role.action.label}
                   <ArrowUpRight className="size-3 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
@@ -688,7 +607,7 @@ export default function Landing() {
 
         {/* INTELLIGENCE */}
         <section id="intelligence" className="border-y border-border bg-muted/25">
-          <div className="mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 lg:px-8 lg:py-20">
+          <div className="mx-auto w-full max-w-7xl px-4 py-10 sm:px-6 sm:py-16 lg:px-8 lg:py-20">
             <motion.div {...fadeUp}>
               <SectionHeading
                 eyebrow="Intelligent coordination"
@@ -702,13 +621,13 @@ export default function Landing() {
               />
             </motion.div>
 
-            <div className="mt-10 grid gap-3 lg:grid-cols-3">
+            <div className="mt-6 grid gap-2.5 sm:mt-10 sm:gap-3 lg:grid-cols-3">
               {CAPABILITIES.map((item, index) => (
                 <motion.div
                   key={item.title}
                   {...fadeUp}
                   transition={{ ...fadeUp.transition, delay: index * 0.06 }}
-                  className="flex h-full flex-col rounded-2xl border border-border bg-card p-5"
+                  className="flex h-full flex-col rounded-2xl border border-border bg-card p-4 sm:p-5"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <span className="flex size-10 items-center justify-center rounded-xl bg-primary/8 text-primary">
@@ -763,8 +682,8 @@ export default function Landing() {
         </section>
 
         {/* MEDICAL RECORDS */}
-        <section id="records" className="mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 lg:px-8 lg:py-20">
-          <div className="grid gap-10 lg:grid-cols-[1.06fr_0.94fr] lg:items-center">
+        <section id="records" className="mx-auto w-full max-w-7xl px-4 py-10 sm:px-6 sm:py-16 lg:px-8 lg:py-20">
+          <div className="grid gap-6 sm:gap-10 lg:grid-cols-[1.06fr_0.94fr] lg:items-center">
             <motion.div {...fadeUp}>
               <SectionHeading
                 eyebrow="Secure medical records"
@@ -781,7 +700,7 @@ export default function Landing() {
                   "A hospital uploads a donor's medical report to the platform.",
                   "The document is linked to that donor's unique LifeLink ID.",
                   "The donor can view their own authorized records at any time.",
-                  "Another hospital can retrieve permitted records using the donor ID after the required authorization.",
+                  "Another hospital can retrieve permitted records using the member ID after the required authorization.",
                   "Access is controlled through consent and recorded in the audit history.",
                 ].map((step, index) => (
                   <li key={step} className="flex gap-3">
@@ -809,8 +728,8 @@ export default function Landing() {
 
         {/* NETWORK */}
         <section id="network" className="border-y border-border bg-muted/25">
-          <div className="mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 lg:px-8 lg:py-20">
-            <div className="grid gap-10 lg:grid-cols-[0.92fr_1.08fr] lg:items-center">
+          <div className="mx-auto w-full max-w-7xl px-4 py-10 sm:px-6 sm:py-16 lg:px-8 lg:py-20">
+            <div className="grid gap-6 sm:gap-10 lg:grid-cols-[0.92fr_1.08fr] lg:items-center">
               <motion.div {...fadeUp}>
                 <SectionHeading
                   eyebrow="Our network"
@@ -844,7 +763,7 @@ export default function Landing() {
         </section>
 
         {/* WHY */}
-        <section id="features" className="mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 lg:px-8 lg:py-20">
+        <section id="features" className="mx-auto w-full max-w-7xl px-4 py-10 sm:px-6 sm:py-16 lg:px-8 lg:py-20">
           <motion.div {...fadeUp}>
             <SectionHeading
               eyebrow="Why LifeLink"
@@ -853,13 +772,13 @@ export default function Landing() {
             />
           </motion.div>
 
-          <div className="mt-10 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="mt-6 grid gap-2.5 sm:mt-10 sm:gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {WHY.map((item, index) => (
               <motion.div
                 key={item.title}
                 {...fadeUp}
                 transition={{ ...fadeUp.transition, delay: (index % 4) * 0.05 }}
-                className="rounded-2xl border border-border bg-card p-5 transition-colors hover:border-primary/25"
+                className="rounded-2xl border border-border bg-card p-4 transition-colors hover:border-primary/25 sm:p-5"
               >
                 <span className="flex size-9 items-center justify-center rounded-xl bg-primary/8 text-primary">
                   <item.icon className="size-4" />
@@ -880,8 +799,8 @@ export default function Landing() {
 
         {/* ABOUT + CONTACT */}
         <section id="about" className="border-t border-border bg-muted/25">
-          <div className="mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 lg:px-8 lg:py-20">
-            <div className="grid gap-10 lg:grid-cols-[0.95fr_1.05fr]">
+          <div className="mx-auto w-full max-w-7xl px-4 py-10 sm:px-6 sm:py-16 lg:px-8 lg:py-20">
+            <div className="grid gap-6 sm:gap-10 lg:grid-cols-[0.95fr_1.05fr]">
               <motion.div {...fadeUp}>
                 <SectionHeading
                   eyebrow="About us"
@@ -955,7 +874,7 @@ export default function Landing() {
         <section className="relative overflow-hidden border-t border-border bg-[oklch(0.235_0.04_258)] text-white">
           <div aria-hidden className="absolute inset-0 bg-grid-soft opacity-40" />
           <div aria-hidden className="absolute -right-24 -top-24 size-[380px] rounded-full bg-primary/20 blur-3xl" />
-          <div className="relative mx-auto flex w-full max-w-5xl flex-col items-center px-4 py-16 text-center sm:px-6 lg:py-20">
+          <div className="relative mx-auto flex w-full max-w-5xl flex-col items-center px-4 py-12 text-center sm:px-6 sm:py-16 lg:py-20">
             <motion.div {...fadeUp} className="w-full">
               <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.16em] text-white/70">
                 <HeartPulse className="size-3 text-primary" /> Join the network
@@ -964,7 +883,7 @@ export default function Landing() {
                 Be part of a more connected healthcare network.
               </h2>
               <p className="mx-auto mt-4 max-w-2xl text-[13.5px] leading-7 text-white/60">
-                Whether you are a donor, hospital, blood bank or ambulance provider,
+                Whether you are a Member, hospital, blood bank or ambulance provider,
                 LifeLink helps connect the people and organizations involved in coordinated
                 care.
               </p>

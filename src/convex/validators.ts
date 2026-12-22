@@ -1,5 +1,104 @@
 import { v } from "convex/values";
 
+export const staffRoleValidator = v.union(
+  v.literal("doctor"),
+  v.literal("nurse"),
+  // Old rows used "compounder"; it is the same role as ward boy now.
+  v.literal("compounder"),
+  v.literal("ward_boy"),
+  v.literal("housekeeping"),
+  v.literal("ambulance"),
+  /** Staff categories collected by the hospital sign-up wizard. */
+  v.literal("administrative"),
+  v.literal("technical"),
+  v.literal("common"),
+  /** A custom employee type created by the hospital admin. */
+  v.literal("other"),
+);
+
+/** Staff categories the hospital sign-up wizard can add. */
+export const hospitalStaffRoleValidator = v.union(
+  v.literal("doctor"),
+  v.literal("nurse"),
+  v.literal("administrative"),
+  v.literal("technical"),
+  v.literal("common"),
+);
+
+export const hospitalTypeValidator = v.union(
+  v.literal("private"),
+  v.literal("government"),
+  v.literal("multispeciality"),
+);
+
+export const bedTypeRowValidator = v.object({
+  name: v.string(),
+  count: v.number(),
+  costPerDay: v.number(),
+});
+
+export const hospitalOxygenValidator = v.object({
+  available: v.boolean(),
+  cylinders: v.optional(v.number()),
+  concentrators: v.optional(v.number()),
+  notes: v.optional(v.string()),
+});
+
+export const admissionOutcomeValidator = v.union(
+  v.literal("cured"),
+  v.literal("deceased"),
+  v.literal("transferred"),
+);
+
+export const patientDocumentKindValidator = v.union(
+  v.literal("general"),
+  v.literal("medical"),
+);
+
+export const clinicalEventKindValidator = v.union(
+  v.literal("operation"),
+  v.literal("birth"),
+);
+
+export const patientAdmissionStatusValidator = v.union(
+  v.literal("admitted"),
+  v.literal("discharged"),
+);
+
+/** Relations a donor can use to connect a family member. */
+export const familyRelationValidator = v.union(
+  v.literal("mother"),
+  v.literal("father"),
+  v.literal("son"),
+  v.literal("daughter"),
+  v.literal("brother"),
+  v.literal("sister"),
+  v.literal("husband"),
+  v.literal("wife"),
+  v.literal("grandfather"),
+  v.literal("grandmother"),
+  v.literal("grandson"),
+  v.literal("granddaughter"),
+  v.literal("guardian"),
+  v.literal("other"),
+);
+
+/** A bill payment is either a LifeLink Pay record or cash taken by billing. */
+export const billPaymentMethodValidator = v.union(
+  v.literal("lifelink"),
+  v.literal("cash"),
+);
+
+/** Bed counts a hospital lists for donors. Missing keys mean "not listed". */
+export const bedCountsValidator = v.object({
+  general: v.optional(v.number()),
+  icu: v.optional(v.number()),
+  emergency: v.optional(v.number()),
+  maternity: v.optional(v.number()),
+  pediatric: v.optional(v.number()),
+  private: v.optional(v.number()),
+});
+
 export const bloodGroupValidator = v.union(
   v.literal("A+"),
   v.literal("A-"),
@@ -46,6 +145,14 @@ export const orgTypeValidator = v.union(
   v.literal("red_cross"),
   v.literal("hospital"),
   v.literal("blood_bank"),
+  // Employer organisation types for LifeLink Payroll. Pharmacy and guardian
+  // profiles stay in their own tables until an explicit migration links them.
+  v.literal("pharmacy"),
+  v.literal("clinic"),
+  v.literal("laboratory"),
+  v.literal("ngo"),
+  v.literal("ambulance_provider"),
+  v.literal("other_employer"),
 );
 
 export const orgStatusValidator = v.union(
@@ -53,6 +160,67 @@ export const orgStatusValidator = v.union(
   v.literal("verified"),
   v.literal("suspended"),
 );
+
+export const orgMembershipStatusValidator = v.union(
+  v.literal("invited"),
+  v.literal("active"),
+  v.literal("suspended"),
+  v.literal("revoked"),
+);
+
+export const orgRoleValidator = v.union(
+  v.literal("organisation_owner"),
+  v.literal("payroll_administrator"),
+  v.literal("payroll_preparer"),
+  v.literal("payroll_reviewer"),
+  v.literal("payroll_approver"),
+  v.literal("payment_authoriser"),
+  v.literal("payroll_auditor"),
+  v.literal("read_only_viewer"),
+  v.literal("employee"),
+);
+
+export const payrollPermissionValidator = v.union(
+  v.literal("payroll.view"),
+  v.literal("payroll.employee.view"),
+  v.literal("payroll.employee.manage"),
+  v.literal("payroll.prepare"),
+  v.literal("payroll.review"),
+  v.literal("payroll.approve"),
+  v.literal("payroll.pay"),
+  v.literal("payroll.reconcile"),
+  v.literal("payroll.audit.view"),
+  v.literal("payroll.settings.manage"),
+);
+
+export const payrollSettingStatusValidator = v.union(
+  v.literal("not_activated"),
+  v.literal("active"),
+  v.literal("suspended"),
+);
+
+export const payrollRuleSetStatusValidator = v.union(
+  v.literal("draft"),
+  v.literal("active"),
+  v.literal("archived"),
+);
+
+export const payrollRuleKindValidator = v.union(
+  v.literal("statutory_deduction"),
+  v.literal("employer_contribution"),
+  v.literal("other"),
+);
+
+export const payrollRuleValidator = v.object({
+  code: v.string(),
+  name: v.string(),
+  kind: payrollRuleKindValidator,
+  basis: v.string(),
+  ratePercent: v.optional(v.number()),
+  fixedAmountMinor: v.optional(v.number()),
+  ceilingMinor: v.optional(v.number()),
+  notes: v.optional(v.string()),
+});
 
 export const transactionTypeValidator = v.union(
   v.literal("collection"),
@@ -175,6 +343,12 @@ export const userRoleValidator = v.union(
   v.literal("pharmacy"),
   /** Added only by a hospital; never offered at sign-up. */
   v.literal("doctor"),
+  /** Staff roles granted when a hospital adds a member ID as staff. */
+  v.literal("nurse"),
+  v.literal("ward_boy"),
+  v.literal("administrative_staff"),
+  v.literal("technical_staff"),
+  v.literal("common_staff"),
   v.literal("guardian"),
   v.literal("drone_ops"),
   v.literal("user"),

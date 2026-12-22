@@ -112,7 +112,7 @@ export function ProfileSection({
         shareContact: donorForm.shareContact,
       });
       setDonorDraft(null);
-      toast.success("Donor profile updated");
+                          toast.success("Blood donor profile updated");
     } catch (error) {
       setDonorError(friendlyError(error, "Could not save donor profile."));
     } finally {
@@ -165,7 +165,7 @@ export function ProfileSection({
                 <HeartHandshake className="size-5" />
               </span>
               <div>
-                <h2 className="font-display text-base font-bold">Donor profile</h2>
+                <h2 className="font-display text-base font-bold">Blood donor profile</h2>
                 <p className="text-[10.5px] text-muted-foreground">
                   {donor ? donor.donorId : "Not activated"}
                 </p>
@@ -268,7 +268,7 @@ export function ProfileSection({
                 <div className="flex flex-wrap items-center gap-2">
                   <Button type="submit" size="sm" disabled={donorBusy} className="h-9">
                     {donorBusy && <Loader2 className="mr-1.5 size-3.5 animate-spin" />}
-                    Save donor details
+                    Save blood donor details
                   </Button>
                   <Button
                     type="button"

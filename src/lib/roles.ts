@@ -8,6 +8,11 @@ export type AppRole =
   | "hospital"
   | "pharmacy"
   | "doctor"
+  | "nurse"
+  | "ward_boy"
+  | "administrative_staff"
+  | "technical_staff"
+  | "common_staff"
   | "guardian"
   | "drone_ops"
   | "user"
@@ -15,17 +20,22 @@ export type AppRole =
 
 export const ROLE_LABELS: Record<AppRole, string> = {
   admin: "Administrator",
-  community: "Donor",
+  community: "Member",
   // Legacy role values are kept for existing accounts, but every self-service
-  // profile now presents as Donor in the interface. `requestor` is deprecated
+  // profile now presents as Member in the interface. `requestor` is deprecated
   // and never granted.
-  donor: "Donor",
-  requestor: "Donor (legacy account)",
+  donor: "Member",
+  requestor: "Member (legacy account)",
   red_cross: "Red Cross",
   blood_bank: "Blood Bank",
   hospital: "Hospital",
   pharmacy: "Pharmacy",
   doctor: "Doctor",
+  nurse: "Nurse",
+  ward_boy: "Ward boy",
+  administrative_staff: "Administrative staff",
+  technical_staff: "Technical & support staff",
+  common_staff: "Common staff",
   guardian: "Guardian ambulance provider",
   drone_ops: "Drone operations",
   user: "Visitor",
@@ -71,11 +81,17 @@ export function dashboardPathForRole(role?: string | null): string {
     case "admin":
       return "/admin/dashboard";
     case "hospital":
-      return "/hospital/dashboard";
+      return "/hospital/command-center";
     case "pharmacy":
       return "/pharmacy/dashboard";
     case "doctor":
       return "/doctor/dashboard";
+    case "nurse":
+    case "ward_boy":
+    case "administrative_staff":
+    case "technical_staff":
+    case "common_staff":
+      return "/staff/dashboard";
     case "drone_ops":
       return "/drones";
     default:
@@ -138,6 +154,11 @@ export function hasDashboardRole(role?: string | null): boolean {
     role === "hospital" ||
     role === "pharmacy" ||
     role === "doctor" ||
+    role === "nurse" ||
+    role === "ward_boy" ||
+    role === "administrative_staff" ||
+    role === "technical_staff" ||
+    role === "common_staff" ||
     role === "guardian" ||
     role === "drone_ops" ||
     role === "admin"
@@ -153,10 +174,10 @@ export function hasDashboardRole(role?: string | null): boolean {
 export const ROLE_CARDS = [
   {
     role: "community",
-    title: "Donor",
+    title: "Member",
     description:
-      "Give blood, request blood for a patient, and add either profile from one verified account.",
-    href: "/signup/donor",
+      "Create one Member account for appointments, blood donation, ambulance requests and prescriptions.",
+    href: "/signup/member",
     accent: "crimson" as const,
   },
   {
@@ -172,7 +193,7 @@ export const ROLE_CARDS = [
     title: "Hospital",
     description:
       "Submit hospital blood requests, track dispatch, confirm receipt and book patient transport.",
-    href: "/signup/hospital",
+    href: "/hospital/onboarding",
     accent: "amber" as const,
   },
   {

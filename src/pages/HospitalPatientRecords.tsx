@@ -371,7 +371,7 @@ export default function HospitalPatientRecords() {
         )}
       </div>
 
-      {/* Donor profile */}
+      {/* Member profile */}
       {currentDonorProfile && (
         <div className="rounded-2xl border border-border bg-card p-4">
           <div className="flex items-center justify-between">
@@ -398,7 +398,7 @@ export default function HospitalPatientRecords() {
               <p className="font-mono text-[13px] font-semibold">{currentDonorProfile.lifeLinkId}</p>
             </div>
             <div>
-              <p className="text-[9.5px] font-bold uppercase tracking-wider text-muted-foreground">Donor ID</p>
+              <p className="text-[9.5px] font-bold uppercase tracking-wider text-muted-foreground">Member ID</p>
               <p className="text-[13px] font-semibold">{currentDonorProfile.donorId}</p>
             </div>
             <div>

@@ -22,6 +22,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
+import { MapPanel, MapWorkspace } from "@/components/lifelink/MapWorkspace";
 import { NetworkMap, type NetworkMapPoint } from "@/components/lifelink/NetworkMap";
 import { useAuth } from "@/hooks/use-auth";
 import { ROLE_LABELS, type AppRole } from "@/lib/roles";
@@ -316,11 +317,46 @@ function ManualAmbulanceBooking() {
       items={navItems}
       active={tab}
       onSelect={(key) => setTab(key as Tab)}
+      fullBleed
       accentIcon={Ambulance}
       quickLinks={[{ label: "Public blood search", href: "/blood-search" }]}
     >
-      <div className="mt-4 space-y-4">
-        <div className="rounded-2xl border border-amber-300/70 bg-amber-50/70 p-4 text-[11px] leading-5 text-amber-950">
+      <MapWorkspace
+        className="h-full"
+        label="Ambulance booking map"
+        map={
+          tab === "book" ? (
+            <NetworkMap
+              points={nearbyPoints}
+              groupDuplicateLocations
+              legend={[
+                { color: "#0f766e", label: "Pickup location" },
+                { color: "#2563EB", label: "Available ambulance", shape: "dot" },
+              ]}
+              legendNote="Approved, online, available vehicles with a current GPS fix."
+            />
+          ) : (
+            <NetworkMap
+              points={trackingPoints}
+              groupDuplicateLocations
+              legend={[
+                { color: "#0f766e", label: "Pickup location" },
+                { color: "#b21f34", label: "Destination" },
+                { color: "#16a34a", label: "Assigned ambulance" },
+              ]}
+              legendNote="No vehicle position is shown as live unless the provider sent a current GPS update."
+            />
+          )
+        }
+      >
+        <MapPanel
+          title={tab === "book" ? "Book an ambulance" : "My bookings"}
+          subtitle={tab === "book" ? "Trip details and nearby vehicles" : "Active booking and history"}
+          icon={tab === "book" ? Siren : History}
+          side="left"
+        >
+      <div className="space-y-4">
+        <div className="rounded-xl border border-amber-300/70 bg-amber-50/70 p-3 text-[11px] leading-5 text-amber-950">
           <p className="flex items-center gap-1.5 font-bold">
             <ShieldAlert className="size-3.5" /> Emergency notice
           </p>
@@ -338,10 +374,10 @@ function ManualAmbulanceBooking() {
         </div>
 
         {tab === "book" && (
-          <div className="grid gap-4 lg:grid-cols-[1fr_1.15fr]">
-            <section className="space-y-4 rounded-2xl border border-border bg-card p-5">
+          <div className="space-y-4">
+            <section className="space-y-3 rounded-xl border border-border bg-background/60 p-3.5">
               <div>
-                <h2 className="text-[15px] font-bold">Trip details</h2>
+                <h2 className="text-[13px] font-bold">Trip details</h2>
                 <p className="mt-0.5 text-[11px] text-muted-foreground">
                   Pickup coordinates are required. Use GPS or enter real coordinates manually.
                 </p>
@@ -467,10 +503,10 @@ function ManualAmbulanceBooking() {
               </div>
             </section>
 
-            <section className="space-y-3 rounded-2xl border border-border bg-card p-5">
+            <section className="space-y-3 rounded-xl border border-border bg-background/60 p-3.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h2 className="text-[15px] font-bold">
+                  <h2 className="text-[13px] font-bold">
                     {!validPickup
                       ? "Set a pickup location"
                       : nearby === undefined
@@ -484,10 +520,8 @@ function ManualAmbulanceBooking() {
                   </p>
                 </div>
               </div>
-              {validPickup ? (
-                <NetworkMap points={nearbyPoints} height={250} groupDuplicateLocations />
-              ) : (
-                <div className="rounded-xl border border-dashed border-border p-6 text-center text-[11.5px] text-muted-foreground">
+              {!validPickup && (
+                <div className="rounded-xl border border-dashed border-border p-5 text-center text-[11.5px] text-muted-foreground">
                   <MapPin className="mx-auto size-5 text-muted-foreground/60" />
                   Set a valid pickup location to discover nearby ambulances.
                 </div>
@@ -567,7 +601,7 @@ function ManualAmbulanceBooking() {
             ) : (
               <>
                 {activeBookings.length > 0 && (
-                  <section className="rounded-2xl border border-border bg-card p-5">
+                  <section className="rounded-xl border border-border bg-background/60 p-3.5">
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div>
                         <h2 className="text-[15px] font-bold">Active booking</h2>
@@ -622,12 +656,6 @@ function ManualAmbulanceBooking() {
                               : `Ambulance ETA ${detail.estimatedEtaMinutes} min to pickup`}
                           </p>
                         </div>
-                        <NetworkMap
-                          points={trackingPoints}
-                          height={260}
-                          className="mt-3"
-                          groupDuplicateLocations
-                        />
                         {detail.assignedAmbulanceId &&
                           (detail.ambulance?.lastLocationAt == null ||
                             now - detail.ambulance.lastLocationAt >
@@ -663,8 +691,8 @@ function ManualAmbulanceBooking() {
                   </section>
                 )}
 
-                <section className="rounded-2xl border border-border bg-card p-5">
-                  <h2 className="flex items-center gap-1.5 text-[15px] font-bold">
+                <section className="rounded-xl border border-border bg-background/60 p-3.5">
+                  <h2 className="flex items-center gap-1.5 text-[13px] font-bold">
                     <Route className="size-4 text-primary" /> Booking history
                   </h2>
                   <div className="mt-3 overflow-x-auto">
@@ -710,6 +738,8 @@ function ManualAmbulanceBooking() {
           </div>
         )}
       </div>
+        </MapPanel>
+      </MapWorkspace>
     </DashboardShell>
   );
 }

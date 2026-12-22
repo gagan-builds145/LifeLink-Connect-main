@@ -118,7 +118,7 @@ export const recordDonation = mutation({
     const user = await requireRole(ctx, ["red_cross", "hospital", "blood_bank", "admin"]);
     const org = await requireOrganization(ctx, user, ["red_cross", "hospital", "blood_bank"]);
     const donor = await ctx.db.get(args.donorProfileId);
-    if (!donor) throw new Error("Donor profile not found.");
+    if (!donor) throw new Error("Member profile not found.");
     if (!Number.isFinite(args.units) || args.units < 1 || args.units > 2) {
       throw new Error("A donation records 1–2 units.");
     }
@@ -254,11 +254,13 @@ export const myDonations = query({
   handler: async (ctx) => {
     const user = await requireUser(ctx);
     const donor = await getDonorProfile(ctx, user._id);
-    if (!donor) return { donations: [], totalUnits: 0, guidance: donationGuidance(null) };
     const rows = await ctx.db
       .query("donations")
       .withIndex("by_donor_user", (q) => q.eq("donorUserId", user._id))
       .collect();
+    if (!donor && rows.length === 0) {
+      return { donations: [], totalUnits: 0, guidance: donationGuidance(null) };
+    }
     const orgs = await ctx.db.query("organizations").collect();
     const orgMap = new Map(orgs.map((o) => [o._id, o.name]));
     const donations = rows
@@ -271,11 +273,13 @@ export const myDonations = query({
         organizationName: d.organizationId ? orgMap.get(d.organizationId) ?? "LifeLink partner" : "LifeLink partner",
         note: d.note ?? null,
         isDemo: d.isDemo ?? false,
+        status: "recorded" as const,
+        statusLabel: "Donation recorded",
       }));
     return {
       donations,
       totalUnits: donations.reduce((sum, d) => sum + d.units, 0),
-      guidance: donationGuidance(donor.lastDonationDate),
+      guidance: donationGuidance(donor?.lastDonationDate ?? null),
     };
   },
 });

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { convexTest, type TestConvex } from "convex-test";
 import schema from "../src/convex/schema";
 import { api } from "../src/convex/_generated/api";
+import type { Id } from "../src/convex/_generated/dataModel";
 
 const modules = {
   "./_generated/api.js": () => import("../src/convex/_generated/api"),
@@ -77,7 +78,13 @@ async function seedDonor(t: TestApp, donorId: string) {
   });
 }
 
-async function seedDoctor(t: TestApp, email: string, donorId: string, orgId: any, doctorId: string) {
+async function seedDoctor(
+  t: TestApp,
+  email: string,
+  donorId: string,
+  orgId: Id<"organizations">,
+  doctorId: string,
+) {
   const userId = await t.run(async (ctx) => {
     const id = await ctx.db.insert("users", {
       name: "Dr. Meera Rao",
@@ -106,15 +113,14 @@ async function seedDoctor(t: TestApp, email: string, donorId: string, orgId: any
 }
 
 describe("doctor ID on medicine receipts", () => {
-  test("issueReceipt stores the selected doctor ID", async () => {
+  test("issueReceipt stores the prescribing doctor's own ID", async () => {
     const t = convexTest(schema, modules);
-    const { staffId } = await seedHospital(t);
+    const { orgId } = await seedHospital(t);
     await seedDonor(t, "LL-D-3001");
+    const doctorA = await seedDoctor(t, "meera@dr.test", "LL-D-3001", orgId, "RUB-DOC-0001");
 
-    const issued = await t.withIdentity({ subject: staffId }).mutation(api.pharmacy.issueReceipt, {
+    const issued = await t.withIdentity({ subject: doctorA }).mutation(api.pharmacy.issueReceipt, {
       donorId: "LL-D-3001",
-      doctorName: "Dr. Meera Rao",
-      doctorId: "RUB-DOC-0001",
       items: [{ name: "Iron", dose: "1 tab", quantity: "10" }],
     });
     expect(issued.items).toBe(1);
@@ -126,23 +132,19 @@ describe("doctor ID on medicine receipts", () => {
 
   test("myIssuedReceipts returns only that doctor's own receipts", async () => {
     const t = convexTest(schema, modules);
-    const { orgId, staffId } = await seedHospital(t);
+    const { orgId } = await seedHospital(t);
     await seedDonor(t, "LL-D-3001");
     await seedDonor(t, "LL-D-3002");
 
     const doctorA = await seedDoctor(t, "meera@dr.test", "LL-D-3001", orgId, "RUB-DOC-0001");
     const doctorB = await seedDoctor(t, "other@dr.test", "LL-D-3002", orgId, "RUB-DOC-0002");
 
-    await t.withIdentity({ subject: staffId }).mutation(api.pharmacy.issueReceipt, {
+    await t.withIdentity({ subject: doctorA }).mutation(api.pharmacy.issueReceipt, {
       donorId: "LL-D-3001",
-      doctorName: "Dr. Meera Rao",
-      doctorId: "RUB-DOC-0001",
       items: [{ name: "Iron", dose: "1 tab", quantity: "10" }],
     });
-    await t.withIdentity({ subject: staffId }).mutation(api.pharmacy.issueReceipt, {
+    await t.withIdentity({ subject: doctorB }).mutation(api.pharmacy.issueReceipt, {
       donorId: "LL-D-3002",
-      doctorName: "Dr. Other",
-      doctorId: "RUB-DOC-0002",
       items: [{ name: "Vitamin D", dose: "1 tab", quantity: "5" }],
     });
 

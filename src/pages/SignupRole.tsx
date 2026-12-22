@@ -61,13 +61,13 @@ export default function SignupRole() {
                     </p>
                     {card.role === "community" && (
                       <div className="mt-3 text-[10.5px] leading-5 text-muted-foreground">
-                        Add the other profile later from your community dashboard.
+                        Complete your health profile later from Member Settings.
                       </div>
                      )}
-                    <div className="mt-5">
+                    <div className="mt-5 space-y-2">
                       <Button asChild size="sm" className="w-full gap-1.5">
                         <Link to={card.href}>
-                          Continue
+                          {card.role === "hospital" ? "Register hospital" : "Continue"}
                           <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5" />
                         </Link>
                       </Button>

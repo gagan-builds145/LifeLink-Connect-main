@@ -10,7 +10,7 @@ export default function ForgotPassword() {
       variant="video"
       eyebrow="Secure account recovery"
       asideTitle="No password to reset. Your verified email is the key."
-      asideBody="LifeLink uses passwordless email verification. Recovering access and signing in are the same secure flow — a 6-digit code that expires after 15 minutes, followed by server-side role checks."
+      asideBody="LifeLink uses passwordless email verification. Recovering access and signing in are the same secure flow — a 6-digit code that expires after 2 minutes, followed by server-side role checks."
     >
       <AuthCard>
         <div className="mb-5">

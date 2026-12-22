@@ -101,7 +101,7 @@ describe("home navigation: public, in-progress and authenticated", () => {
         role: "hospital",
         authInProgress: isAuthInProgress(),
       }),
-    ).toEqual({ type: "redirect", to: "/hospital/dashboard" });
+    ).toEqual({ type: "redirect", to: "/hospital/command-center" });
 
     expect(resolveLogoHref()).toBe("/");
   });

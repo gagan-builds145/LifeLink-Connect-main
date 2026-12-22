@@ -1,11 +1,39 @@
 import { vlyPlugin } from "@vly-ai/integrations";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
+import fs from "fs";
 import path from "path";
-import { defineConfig } from "vite";
+import { defineConfig, loadEnv } from "vite";
+
+/**
+ * Reads VITE_CONVEX_URL from `.env.production` directly.
+ *
+ * Vite lets a shell environment variable override .env files. The publish
+ * runner exports the development deployment in VITE_CONVEX_URL, so a plain
+ * `vite build` used to bake the dev URL into the published site. Sign-in
+ * sessions live on the production deployment, so every republish signed
+ * everyone out. Production builds must always use the production URL.
+ */
+function productionConvexUrl(): string | undefined {
+  try {
+    const raw = fs.readFileSync(path.resolve(__dirname, ".env.production"), "utf8");
+    const match = raw.match(/^\s*VITE_CONVEX_URL\s*=\s*['"]?([^'"\n]+)['"]?\s*$/m);
+    return match?.[1]?.trim() || undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 // https://vite.dev/config/
-export default defineConfig({
+export default defineConfig(({ mode }) => {
+  if (mode === "production") {
+    const prodUrl = productionConvexUrl();
+    if (prodUrl) process.env.VITE_CONVEX_URL = prodUrl;
+  }
+  // Keep loadEnv available for any other VITE_* values.
+  loadEnv(mode, process.cwd(), "VITE_");
+
+  return {
   plugins: [react(), vlyPlugin(), tailwindcss()],
   resolve: {
     alias: {
@@ -101,4 +129,5 @@ export default defineConfig({
       overlay: false,
     },
   },
+  };
 });

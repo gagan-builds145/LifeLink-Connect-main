@@ -1,12 +1,15 @@
 import { api } from "@/convex/_generated/api";
 import { SiteHeader } from "@/components/lifelink/SiteHeader";
+import { PhotoUpload } from "@/components/lifelink/PhotoUpload";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { formatDateTime } from "@/lib/blood";
 import { useQuery } from "convex/react";
-import { ClipboardList, Loader2, Pill, Search, ShieldCheck, Stethoscope } from "lucide-react";
+import { ClipboardList, Loader2, Pill, Search, ShieldCheck, Stethoscope, Wallet } from "lucide-react";
 import { useState } from "react";
+import { Link } from "react-router";
 
 /**
  * Pharmacy workspace. The only record this role can read is the medicine
@@ -15,6 +18,7 @@ import { useState } from "react";
 export default function PharmacyDashboard() {
   const [donorId, setDonorId] = useState("");
   const profile = useQuery(api.pharmacy.myProfile);
+  const avatarUrl = useQuery(api.profiles.myAvatar);
   const lookup = useQuery(
     api.pharmacy.lookupReceipts,
     donorId.trim().length >= 3 ? { donorId: donorId.trim() } : "skip",
@@ -38,6 +42,26 @@ export default function PharmacyDashboard() {
           </p>
         )}
 
+        <div className="mt-3">
+          <Button asChild size="sm" variant="outline" className="h-8 gap-1.5 text-[11px]" >
+            <Link to="/payroll">
+              <Wallet className="size-3.5" />
+              LifeLink Payroll
+            </Link>
+          </Button>
+        </div>
+
+        <section className="mt-4 rounded-2xl border border-border bg-card p-4">
+          <h2 className="text-[13px] font-bold">Profile photo</h2>
+          <PhotoUpload
+            kind="user"
+            currentUrl={avatarUrl}
+            name={profile?.name ?? "Pharmacy"}
+            label="Upload profile photo"
+            className="mt-2"
+          />
+        </section>
+
         <section className="mt-5 rounded-2xl border border-border bg-card p-5">
           <div className="max-w-sm space-y-1.5">
             <Label htmlFor="pharmacy-donor-id">Donor LifeLink ID</Label>
@@ -60,7 +84,7 @@ export default function PharmacyDashboard() {
               </div>
             ) : lookup.receipts.length === 0 ? (
               <p className="rounded-xl border border-dashed border-border bg-muted/20 px-3 py-8 text-center text-[11.5px] text-muted-foreground">
-                No medicine receipt for {lookup.donorId}. Ask the hospital doctor to send one first.
+                No medicine receipt for {lookup.donorId}. Ask the doctor to send a prescription first.
               </p>
             ) : (
               lookup.receipts.map((receipt) => (

@@ -12,7 +12,10 @@ const modules = {
   "./_generated/api.js": () => import("../src/convex/_generated/api"),
   "./_generated/server.js": () => import("../src/convex/_generated/server"),
   "./doctors.ts": () => import("../src/convex/doctors"),
+  "./hospitalBeds.ts": () => import("../src/convex/hospitalBeds"),
   "./lib/helpers.ts": () => import("../src/convex/lib/helpers"),
+  "./lib/hospitalAdmin.ts": () => import("../src/convex/lib/hospitalAdmin"),
+  "./lib/staff.ts": () => import("../src/convex/lib/staff"),
   "./validators.ts": () => import("../src/convex/validators"),
 };
 
@@ -52,6 +55,28 @@ async function seedHospital(t: TestApp, name: string, orgId: string) {
   return staffId;
 }
 
+/** Gives a hospital account an unlocked admin session (gate tested separately). */
+async function unlockAdmin(t: TestApp, userId: Awaited<ReturnType<typeof seedHospital>>) {
+  await t.run(async (ctx) => {
+    const user = await ctx.db.get(userId);
+    if (!user?.organizationId) throw new Error("seed hospital has no organization");
+    const existing = await ctx.db
+      .query("hospitalAdminSessions")
+      .withIndex("by_org_user", (q) =>
+        q.eq("organizationId", user.organizationId!).eq("userId", userId),
+      )
+      .first();
+    if (!existing) {
+      await ctx.db.insert("hospitalAdminSessions", {
+        organizationId: user.organizationId,
+        userId,
+        expiresAt: Date.now() + 3_600_000,
+        createdAt: Date.now(),
+      });
+    }
+  });
+}
+
 /** An ordinary donor account that a hospital will add as a doctor. */
 async function seedDoctorAccount(t: TestApp, email: string, donorId: string) {
   return await t.run(async (ctx) => {
@@ -89,6 +114,7 @@ describe("doctor role added by a hospital", () => {
   test("the doctor ID uses the hospital's first three letters", async () => {
     const t = convexTest(schema, modules);
     const staffId = await seedHospital(t, "Ruby Hall Clinic", "ORG-RUBY");
+    await unlockAdmin(t, staffId);
     const doctorId = await seedDoctorAccount(t, "meera@doctors.test", "LL-D-2001");
 
     const added = await t.withIdentity({ subject: staffId }).mutation(api.doctors.addDoctor, {
@@ -120,6 +146,8 @@ describe("doctor role added by a hospital", () => {
     const t = convexTest(schema, modules);
     const first = await seedHospital(t, "Ruby Hall Clinic", "ORG-RUBY");
     const second = await seedHospital(t, "Aditya Hospital", "ORG-ADITYA");
+    await unlockAdmin(t, first);
+    await unlockAdmin(t, second);
     const doctorUser = await seedDoctorAccount(t, "meera@doctors.test", "LL-D-2001");
 
     await t.withIdentity({ subject: first }).mutation(api.doctors.addDoctor, {
@@ -153,6 +181,7 @@ describe("doctor role added by a hospital", () => {
   test("only hospital staff can add a doctor, and both fields must match", async () => {
     const t = convexTest(schema, modules);
     const staffId = await seedHospital(t, "Ruby Hall Clinic", "ORG-RUBY");
+    await unlockAdmin(t, staffId);
     const doctorUser = await seedDoctorAccount(t, "meera@doctors.test", "LL-D-2001");
     const other = await seedDoctorAccount(t, "other@doctors.test", "LL-D-2002");
 
@@ -197,5 +226,131 @@ describe("doctor role added by a hospital", () => {
         doctorProfileId: otherRows[0]._id,
       }),
     ).rejects.toThrow(/not authorized/);
+  });
+
+  test("nurse, compounder and ward boy are added the same way but never shown to donors", async () => {
+    const t = convexTest(schema, modules);
+    const staffId = await seedHospital(t, "Ruby Hall Clinic", "ORG-RUBY");
+    await unlockAdmin(t, staffId);
+    const doctorUser = await seedDoctorAccount(t, "meera@doctors.test", "LL-D-2001");
+    const nurseUser = await seedDoctorAccount(t, "nurse@doctors.test", "LL-D-2003");
+    const compounderUser = await seedDoctorAccount(t, "compounder@doctors.test", "LL-D-2004");
+    const wardBoyUser = await seedDoctorAccount(t, "wardboy@doctors.test", "LL-D-2005");
+
+    const nurse = await t.withIdentity({ subject: staffId }).mutation(api.doctors.addDoctor, {
+      email: "nurse@doctors.test",
+      donorId: "LL-D-2003",
+      staffRole: "nurse",
+    });
+    expect(nurse.doctorId).toBe("RUB-NUR-0001");
+
+    // Compounder and ward boy are the same role now ("ward boy").
+    const compounder = await t.withIdentity({ subject: staffId }).mutation(api.doctors.addDoctor, {
+      email: "compounder@doctors.test",
+      donorId: "LL-D-2004",
+      staffRole: "compounder",
+    });
+    expect(compounder.doctorId).toBe("RUB-WRD-0001");
+
+    const wardBoy = await t.withIdentity({ subject: staffId }).mutation(api.doctors.addDoctor, {
+      email: "wardboy@doctors.test",
+      donorId: "LL-D-2005",
+      staffRole: "ward_boy",
+    });
+    expect(wardBoy.doctorId).toBe("RUB-WRD-0002");
+
+    // Doctors keep their own number series, even after other staff are added.
+    const doctor = await t.withIdentity({ subject: staffId }).mutation(api.doctors.addDoctor, {
+      email: "meera@doctors.test",
+      donorId: "LL-D-2001",
+    });
+    expect(doctor.doctorId).toBe("RUB-DOC-0001");
+
+    // Non-doctors do not get the Doctor workspace (and its prescribing access).
+    for (const userId of [nurseUser, compounderUser, wardBoyUser]) {
+      const account = await t.run(async (ctx) => await ctx.db.get(userId));
+      expect(account?.roles ?? []).not.toContain("doctor");
+      expect(account?.role).toBe("community");
+    }
+    const doctorAccount = await t.run(async (ctx) => await ctx.db.get(doctorUser));
+    expect(doctorAccount?.roles).toContain("doctor");
+
+    // The same nurse can be added again without a duplicate. The same person
+    // cannot hold two roles at this hospital.
+    const again = await t.withIdentity({ subject: staffId }).mutation(api.doctors.addDoctor, {
+      email: "nurse@doctors.test",
+      donorId: "LL-D-2003",
+      staffRole: "nurse",
+    });
+    expect(again).toEqual({ doctorId: "RUB-NUR-0001", alreadyAdded: true });
+    await expect(
+      t.withIdentity({ subject: staffId }).mutation(api.doctors.addDoctor, {
+        email: "nurse@doctors.test",
+        donorId: "LL-D-2003",
+        staffRole: "doctor",
+      }),
+    ).rejects.toThrow(/already on this hospital's list as a nurse/);
+
+    // The hospital list shows all four with their category.
+    const rows = await t.withIdentity({ subject: staffId }).query(api.doctors.hospitalDoctors, {});
+    expect(rows).toHaveLength(4);
+    expect(rows.find((row) => row.doctorId === "RUB-NUR-0001")?.staffRole).toBe("nurse");
+    expect(rows.find((row) => row.doctorId === "RUB-DOC-0001")?.staffRole).toBe("doctor");
+    expect(rows.find((row) => row.doctorId === "RUB-WRD-0001")?.staffRole).toBe("ward_boy");
+
+    // The hospital lists its beds.
+    await t.withIdentity({ subject: staffId }).mutation(api.hospitalBeds.updateHospitalBeds, {
+      beds: { general: 40, icu: 8 },
+    });
+    const org = await t.run(async (ctx) => (await ctx.db.query("organizations").collect())[0]);
+    expect(org.beds).toEqual({ general: 40, icu: 8 });
+
+    // Donors see only the doctor count and the bed counts, never other staff.
+    const profile = await t
+      .withIdentity({ subject: doctorUser })
+      .query(api.doctors.publicHospitalProfile, { organizationId: org._id });
+    expect(profile?.doctorCount).toBe(1);
+    expect(profile?.doctors.map((row) => row.doctorId)).toEqual(["RUB-DOC-0001"]);
+    expect(profile?.doctorTypes).toEqual([{ type: "Duty doctor", count: 1 }]);
+    expect(profile?.beds).toEqual({ general: 40, icu: 8 });
+
+    const care = await t
+      .withIdentity({ subject: doctorUser })
+      .query(api.doctors.recommendCare, { query: "ruby hall" });
+    expect(care.hospitals).toHaveLength(1);
+    expect(care.hospitals[0].doctorCount).toBe(1);
+    expect(care.hospitals[0].doctors.map((row) => row.doctorId)).toEqual(["RUB-DOC-0001"]);
+    expect(care.hospitals[0].beds).toEqual({ general: 40, icu: 8 });
+  });
+
+  test("only hospital staff can set bed counts, and values are validated", async () => {
+    const t = convexTest(schema, modules);
+    const staffId = await seedHospital(t, "Ruby Hall Clinic", "ORG-RUBY");
+    await unlockAdmin(t, staffId);
+    const donorUser = await seedDoctorAccount(t, "meera@doctors.test", "LL-D-2001");
+
+    await expect(
+      t.withIdentity({ subject: donorUser }).mutation(api.hospitalBeds.updateHospitalBeds, {
+        beds: { general: 10 },
+      }),
+    ).rejects.toThrow(/not authorized/);
+
+    await expect(
+      t.withIdentity({ subject: staffId }).mutation(api.hospitalBeds.updateHospitalBeds, {
+        beds: { icu: -1 },
+      }),
+    ).rejects.toThrow(/between 0 and 100000/);
+
+    // Sending all fields empty clears the bed list back to "not listed".
+    await t.withIdentity({ subject: staffId }).mutation(api.hospitalBeds.updateHospitalBeds, {
+      beds: { general: 20.4 },
+    });
+    const org = await t.run(async (ctx) => (await ctx.db.query("organizations").collect())[0]);
+    expect(org.beds).toEqual({ general: 20 });
+    await t.withIdentity({ subject: staffId }).mutation(api.hospitalBeds.updateHospitalBeds, {
+      beds: {},
+    });
+    const cleared = await t.run(async (ctx) => await ctx.db.get(org._id));
+    expect(cleared?.beds).toBeUndefined();
   });
 });

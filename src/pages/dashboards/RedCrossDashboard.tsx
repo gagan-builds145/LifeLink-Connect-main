@@ -17,8 +17,10 @@ import {
   ShieldCheck,
   Siren,
   Users,
+  Wallet,
 } from "lucide-react";
 import { useState } from "react";
+import { useNavigate } from "react-router";
 import { AuditSection } from "./bloodbank/AuditSection";
 import { CampsSection } from "./bloodbank/CampsSection";
 import { DonorsSection } from "./bloodbank/DonorsSection";
@@ -37,6 +39,7 @@ import type { BloodBankTab } from "./bloodbank/shared";
  */
 export default function RedCrossDashboard() {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const [tab, setTab] = useState<BloodBankTab>("overview");
   const me = useQuery(api.profiles.me);
   const org = me?.organization;
@@ -62,6 +65,7 @@ export default function RedCrossDashboard() {
     { key: "camps", label: "Donation camps", icon: CalendarHeart },
     { key: "donors", label: "Donors & donations", icon: Users },
     ...(isOversight ? [{ key: "audit", label: "Audit trail", icon: FileClock }] : []),
+    { key: "payroll", label: "Payroll", icon: Wallet },
   ];
 
   return (
@@ -71,7 +75,13 @@ export default function RedCrossDashboard() {
       title="Blood bank dashboard"
       items={navItems}
       active={tab}
-      onSelect={(key) => setTab(key as BloodBankTab)}
+      onSelect={(key) => {
+        if (key === "payroll") {
+          navigate("/payroll");
+          return;
+        }
+        setTab(key as BloodBankTab);
+      }}
       accentIcon={Building2}
       quickLinks={[
         { label: "Book an ambulance", href: "/ambulance", icon: Ambulance },

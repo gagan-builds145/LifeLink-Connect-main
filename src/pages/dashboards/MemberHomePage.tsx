@@ -5,18 +5,20 @@ import { cn } from "@/lib/utils";
 import useEmblaCarousel from "embla-carousel-react";
 import { useQuery } from "convex/react";
 import {
-  Ambulance,
-  CalendarDays,
+  AmbulanceIcon,
+  CalendarIcon,
+  BloodDropIcon,
+  TestTubeIcon,
+  ReceiptIcon,
+  MedicalReportIcon,
+  DonationHeartIcon,
+  PrescriptionIcon,
+} from "@/components/lifelink/MemberDashboard3DIcons";
+import {
   ChevronRight,
-  Droplets,
-  FileHeart,
-  FileText,
   FlaskConical,
-  HeartPulse,
-  ReceiptText,
   Search,
   Stethoscope,
-  TestTubes,
   UserRound,
   X,
 } from "lucide-react";
@@ -36,34 +38,34 @@ function initials(name?: string | null) {
 const BOOKING_SERVICES = [
   {
     key: "ambulance",
-    label: "Ambulance Booking",
+    label: "Ambulance",
     description: "Emergency transport",
     href: "/ambulance?auto=1",
-    icon: Ambulance,
+    icon: AmbulanceIcon,
     color: "bg-teal-50 text-teal-700 ring-1 ring-teal-100",
   },
   {
     key: "appointments",
-    label: "Appointment Booking",
+    label: "Appointment",
     description: "Book a hospital visit",
     href: "/community/dashboard?section=donate&tab=appointments",
-    icon: CalendarDays,
+    icon: CalendarIcon,
     color: "bg-sky-50 text-sky-700 ring-1 ring-sky-100",
   },
   {
     key: "donation-slots",
-    label: "Blood Donation Slot Booking",
+    label: "Blood Donation",
     description: "Reserve a camp slot",
     href: "/community/dashboard?section=donate&tab=camps",
-    icon: Droplets,
+    icon: BloodDropIcon,
     color: "bg-rose-50 text-rose-700 ring-1 ring-rose-100",
   },
   {
     key: "blood-tests",
-    label: "Blood Test Booking",
+    label: "Lab Test",
     description: "Home sample collection",
     href: "/blood-tests",
-    icon: TestTubes,
+    icon: TestTubeIcon,
     color: "bg-cyan-50 text-cyan-700 ring-1 ring-cyan-100",
   },
 ] as const;
@@ -71,26 +73,26 @@ const BOOKING_SERVICES = [
 const HISTORY_SERVICES = [
   {
     key: "bills",
-    label: "Hospital Bills",
+    label: "Bills",
     description: "Bills and payments",
     href: "/bills",
-    icon: ReceiptText,
+    icon: ReceiptIcon,
     color: "bg-sky-50 text-sky-700 ring-1 ring-sky-100",
   },
   {
     key: "reports",
-    label: "Hospital Reports",
+    label: "Reports",
     description: "Lab and medical reports",
     href: "/reports",
-    icon: FileText,
+    icon: MedicalReportIcon,
     color: "bg-teal-50 text-teal-700 ring-1 ring-teal-100",
   },
   {
     key: "donations",
-    label: "Donation History",
+    label: "History",
     description: "Your blood donations",
     href: "/donations",
-    icon: HeartPulse,
+    icon: DonationHeartIcon,
     color: "bg-rose-50 text-rose-700 ring-1 ring-rose-100",
   },
   {
@@ -98,7 +100,7 @@ const HISTORY_SERVICES = [
     label: "Prescriptions",
     description: "Medicines and advice",
     href: "/prescriptions",
-    icon: FileHeart,
+    icon: PrescriptionIcon,
     color: "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-100",
   },
 ] as const;
@@ -130,14 +132,7 @@ function ServiceRow({
             to={service.href}
             className="group flex min-h-[120px] min-w-[140px] flex-1 basis-0 shrink-0 snap-start flex-col items-center justify-center gap-2.5 rounded-2xl border border-sky-100/90 bg-white p-3.5 text-center shadow-[0_2px_10px_rgba(15,23,42,0.05)] outline-none transition-all duration-200 hover:-translate-y-0.5 hover:border-teal-200 hover:shadow-[0_8px_22px_rgba(13,148,136,0.12)] focus-visible:ring-2 focus-visible:ring-ring/60 active:scale-[0.985] sm:min-h-[128px] sm:min-w-0 sm:p-4"
           >
-            <span
-              className={cn(
-                "flex size-11 shrink-0 items-center justify-center rounded-xl sm:size-12",
-                service.color,
-              )}
-            >
-              <service.icon className="size-5 sm:size-6" />
-            </span>
+            <service.icon className="size-5 sm:size-6" />
             <span className="block max-w-full break-words text-[12px] font-bold leading-snug text-slate-900 sm:text-[13px]">
               {service.label}
             </span>

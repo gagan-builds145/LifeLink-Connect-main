@@ -191,8 +191,8 @@
     animation: heartbeat 2.8s ease-in-out infinite;
   }
   .ecg-line {
-    stroke-dasharray: 320;
-    stroke-dashoffset: 320;
+    stroke-dasharray: 40;
+    stroke-dashoffset: 40;
     animation: ecg-draw 5s linear infinite;
   }
   .pulse-ring::after {
@@ -230,6 +230,171 @@
       oklch(0.525 0.205 24 / 0.05) 46%,
       transparent 68%
     );
+  }
+  /* Ambulance animations - subtle internal only */
+  .amb-shadow {
+    animation: amb-shadow 2.4s ease-in-out infinite;
+  }
+  /* Emergency lights flash subtly */
+  .amb-light-red {
+    animation: amb-light-red 0.8s steps(1, end) infinite;
+  }
+  .amb-light-blue {
+    animation: amb-light-blue 0.8s steps(1, end) infinite;
+  }
+  /* Blood drop shine - subtle internal highlight */
+  .drop-shine {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: drop-shine 3s ease-in-out infinite;
+  }
+  /* Report chart - ECG line draws subtly */
+  .report-chart {
+    stroke-dasharray: 40;
+    stroke-dashoffset: 40;
+    animation: report-chart 4s linear infinite;
+  }
+  .report-highlight {
+    animation: report-highlight 4s ease-in-out infinite;
+  }
+  /* Heart animations */
+  .cal-page {
+    animation: cal-page 4s ease-in-out infinite;
+    transform-origin: center;
+  }
+  .cal-date-pulse {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: cal-date-pulse 2s ease-in-out infinite;
+  }
+  .cal-clock {
+    animation: cal-clock 8s linear infinite;
+    transform-origin: center;
+  }
+  .cal-checkmark {
+    animation: cal-checkmark 3s ease-out infinite;
+  }
+  /* Blood drop animations */
+  .drop-pulse {
+    animation: drop-pulse 2.5s ease-in-out infinite;
+    transform-origin: center;
+  }
+  .drop-float-1 {
+    animation: drop-float-1 3s ease-in-out infinite;
+  }
+  .drop-float-2 {
+    animation: drop-float-2 3.5s ease-in-out infinite;
+  }
+  .drop-float-3 {
+    animation: drop-float-3 4s ease-in-out infinite;
+  }
+  .drop-flow {
+    animation: drop-flow 3s ease-in-out infinite;
+  }
+  .drop-glow {
+    animation: drop-glow 2.5s ease-in-out infinite;
+  }
+  .drop-cross-glow {
+    animation: drop-cross-glow 2.5s ease-in-out infinite;
+  }
+  /* Test tube animations */
+  .tube-tilt-1 {
+    animation: tube-tilt-1 4s ease-in-out infinite;
+    transform-origin: center;
+  }
+  .tube-tilt-2 {
+    animation: tube-tilt-2 4.5s ease-in-out infinite;
+    transform-origin: center;
+  }
+  .tube-tilt-3 {
+    animation: tube-tilt-3 5s ease-in-out infinite;
+    transform-origin: center;
+  }
+  .tube-liquid-1,
+  .tube-liquid-2,
+  .tube-liquid-3 {
+    transform-box: fill-box;
+    animation: tube-liquid 3s ease-in-out infinite;
+  }
+  .tube-bubble-1,
+  .tube-bubble-3,
+  .tube-bubble-5 {
+    animation: tube-bubble 2s ease-in infinite;
+  }
+  .tube-bubble-2,
+  .tube-bubble-4,
+  .tube-bubble-6 {
+    animation: tube-bubble 2.5s ease-in infinite 0.5s;
+  }
+  .tube-shimmer {
+    animation: tube-shimmer 3s ease-in-out infinite;
+  }
+  .tube-flask {
+    animation: tube-flask 4s ease-in-out infinite;
+  }
+  /* Receipt animations */
+  .receipt-unfold {
+    animation: receipt-unfold 4s ease-in-out infinite;
+    transform-origin: center;
+  }
+  .receipt-currency {
+    animation: receipt-currency 3s ease-in-out infinite;
+  }
+  .receipt-checkmark {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: receipt-checkmark 2.6s ease-in-out infinite;
+  }
+  .receipt-glow {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: receipt-glow 2.6s ease-in-out infinite;
+  }
+  .receipt-layer {
+    animation: receipt-layer 4s ease-in-out infinite;
+  }
+  /* Medical report animations */
+  .report-back {
+    animation: report-back 5s ease-in-out infinite;
+  }
+  .report-front {
+    animation: report-front 5s ease-in-out infinite;
+  }
+  .report-highlight {
+    animation: report-highlight 4s ease-in-out infinite;
+  }
+  /* Heart animations */
+  .heart-beat {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: heart-beat 1.6s ease-in-out infinite;
+  }
+  .heart-pulse-glow {
+    animation: heart-pulse-glow 1.4s ease-in-out infinite;
+  }
+  .heart-pulse-dot {
+    animation: heart-pulse-dot 1.4s ease-in-out infinite;
+  }
+  .heart-indicator {
+    animation: heart-indicator 6s linear infinite;
+    transform-origin: center;
+  }
+  /* Prescription animations */
+  .presc-unfold {
+    animation: presc-unfold 4s ease-in-out infinite;
+    transform-origin: center;
+  }
+  .presc-capsule {
+    animation: presc-capsule 3s ease-in-out infinite;
+    transform-origin: center;
+  }
+  .presc-cross-glow {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: presc-cross-glow 2.5s ease-in-out infinite;
+  }
+  .presc-progressive {
+    animation: presc-progressive 4s ease-in-out infinite;
   }
   /* Sign-in code "sending" animation. */
   .animate-mail-bob {
@@ -277,8 +442,8 @@
 
 @keyframes ecg-draw {
   0% {
-    stroke-dashoffset: 320;
-    opacity: 0.2;
+    stroke-dashoffset: 40;
+    opacity: 0.25;
   }
   20% {
     opacity: 1;
@@ -289,7 +454,7 @@
   }
   100% {
     stroke-dashoffset: 0;
-    opacity: 0;
+    opacity: 0.25;
   }
 }
 
@@ -487,6 +652,202 @@
   100% {
     transform: translateX(210%);
   }
+}
+
+/* ─── Ambulance keyframes ─── */
+@keyframes amb-suspension {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-1.5px); }
+}
+@keyframes amb-wheel {
+  to { transform: rotate(360deg); }
+}
+@keyframes amb-siren-red {
+  0%, 49% { opacity: 1; }
+  50%, 100% { opacity: 0.2; }
+}
+@keyframes amb-siren-blue {
+  0%, 49% { opacity: 0.2; }
+  50%, 100% { opacity: 1; }
+}
+@keyframes amb-headlight {
+  0%, 100% { opacity: 0.6; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.3); }
+}
+@keyframes amb-shadow {
+  0%, 100% { transform: scaleX(1); opacity: 0.15; }
+  50% { transform: scaleX(0.9); opacity: 0.1; }
+}
+@keyframes amb-light-red {
+  0%, 49% { opacity: 1; }
+  50%, 100% { opacity: 0.3; }
+}
+@keyframes amb-light-blue {
+  0%, 49% { opacity: 0.3; }
+  50%, 100% { opacity: 1; }
+}
+@keyframes drop-shine {
+  0%, 100% { opacity: 0.45; transform: scale(0.96); }
+  50% { opacity: 0.85; transform: scale(1.04); }
+}
+
+/* ─── Calendar keyframes ─── */
+@keyframes cal-page {
+  0%, 100% { transform: rotateY(0deg); }
+  50% { transform: rotateY(3deg); }
+}
+@keyframes cal-date-pulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.12); opacity: 0.9; }
+}
+@keyframes cal-clock {
+  to { transform: rotate(360deg); }
+}
+@keyframes cal-checkmark {
+  0%, 60% { transform: scale(0); opacity: 0; }
+  75% { transform: scale(1.2); opacity: 1; }
+  85%, 100% { transform: scale(1); opacity: 1; }
+}
+
+/* ─── Blood drop keyframes ─── */
+@keyframes drop-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.06); }
+}
+@keyframes drop-float-1 {
+  0%, 100% { transform: translate(0, 0); }
+  50% { transform: translate(2px, -3px); }
+}
+@keyframes drop-float-2 {
+  0%, 100% { transform: translate(0, 0); }
+  50% { transform: translate(-2px, -2px); }
+}
+@keyframes drop-float-3 {
+  0%, 100% { transform: translate(0, 0); }
+  50% { transform: translate(1px, -2px); }
+}
+@keyframes drop-flow {
+  0%, 100% { transform: scaleX(1); opacity: 0.15; }
+  50% { transform: scaleX(1.3); opacity: 0.3; }
+}
+@keyframes drop-glow {
+  0%, 100% { transform: scale(1); opacity: 0.3; }
+  50% { transform: scale(1.15); opacity: 0.5; }
+}
+@keyframes drop-cross-glow {
+  0%, 100% { opacity: 0.9; }
+  50% { opacity: 0.6; }
+}
+
+/* ─── Test tube keyframes ─── */
+@keyframes tube-tilt-1 {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(2deg); }
+}
+@keyframes tube-tilt-2 {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(-2deg); }
+}
+@keyframes tube-tilt-3 {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(1.5deg); }
+}
+@keyframes tube-liquid {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-1px); }
+}
+@keyframes tube-bubble {
+  0% { transform: translateY(0); opacity: 0; }
+  30% { opacity: 1; }
+  100% { transform: translateY(-3.5px); opacity: 0; }
+}
+@keyframes tube-shimmer {
+  0%, 100% { opacity: 0.4; }
+  50% { opacity: 0.8; }
+}
+@keyframes tube-flask {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  50% { transform: translateY(-1px) rotate(3deg); }
+}
+
+/* ─── Receipt keyframes ─── */
+@keyframes receipt-unfold {
+  0%, 100% { transform: rotateX(0deg); }
+  50% { transform: rotateX(2deg); }
+}
+@keyframes receipt-currency {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.15); }
+}
+@keyframes receipt-checkmark {
+  0%, 100% { transform: scale(1); opacity: 0.8; }
+  50% { transform: scale(1.06); opacity: 1; }
+}
+@keyframes receipt-glow {
+  0%, 100% { transform: scale(1); opacity: 0.25; }
+  50% { transform: scale(1.14); opacity: 0.55; }
+}
+@keyframes receipt-layer {
+  0%, 100% { transform: translate(0, 0); opacity: 0.5; }
+  50% { transform: translate(1px, 1px); opacity: 0.3; }
+}
+
+/* ─── Medical report keyframes ─── */
+@keyframes report-back {
+  0%, 100% { transform: translate(0, 0); }
+  50% { transform: translate(0.5px, -0.5px); }
+}
+@keyframes report-front {
+  0%, 100% { transform: translate(0, 0); }
+  50% { transform: translate(-0.5px, 0.5px); }
+}
+@keyframes report-chart {
+  0% { stroke-dashoffset: 40; opacity: 0.3; }
+  20% { opacity: 1; }
+  70% { stroke-dashoffset: 0; opacity: 1; }
+  100% { stroke-dashoffset: 0; opacity: 0.3; }
+}
+@keyframes report-highlight {
+  0%, 100% { transform: scale(1); opacity: 0.8; }
+  50% { transform: scale(1.5); opacity: 1; }
+}
+
+/* ─── Heart keyframes ─── */
+@keyframes heart-beat {
+  0%, 100% { transform: scale(1); }
+  14% { transform: scale(1.045); }
+  28% { transform: scale(1); }
+  42% { transform: scale(1.028); }
+  56% { transform: scale(1); }
+}
+@keyframes heart-pulse-glow {
+  0%, 100% { transform: scale(1); opacity: 0.3; }
+  50% { transform: scale(1.2); opacity: 0.5; }
+}
+@keyframes heart-pulse-dot {
+  0%, 100% { transform: scale(1); opacity: 0.8; }
+  50% { transform: scale(1.8); opacity: 0.3; }
+}
+@keyframes heart-indicator {
+  to { transform: rotate(360deg); }
+}
+
+/* ─── Prescription keyframes ─── */
+@keyframes presc-unfold {
+  0%, 100% { transform: rotateX(0deg); }
+  50% { transform: rotateX(2deg); }
+}
+@keyframes presc-capsule {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(180deg); }
+}
+@keyframes presc-cross-glow {
+  0%, 100% { opacity: 0.72; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.08); }
+}
+@keyframes presc-progressive {
+  0%, 30% { opacity: 0.5; }
+  50%, 100% { opacity: 1; }
 }
 
 @media (prefers-reduced-motion: reduce) {

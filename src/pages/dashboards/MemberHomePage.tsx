@@ -17,12 +17,14 @@ import {
 import {
   ChevronRight,
   FlaskConical,
+  Loader2,
+  RefreshCw,
   Search,
   Stethoscope,
   UserRound,
   X,
 } from "lucide-react";
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 
 function initials(name?: string | null) {
@@ -107,37 +109,107 @@ const HISTORY_SERVICES = [
 
 const ALL_SERVICES = [...BOOKING_SERVICES, ...HISTORY_SERVICES];
 
+type GeoStatus = { state: "idle" | "locating" | "error"; message?: string };
+
 function ServiceRow({
   label,
   ariaLabel,
   services,
+  geoStatus,
+  onAmbulanceClick,
 }: {
   label: string;
   ariaLabel: string;
-  services: readonly (typeof BOOKING_SERVICES)[number][] | readonly (typeof HISTORY_SERVICES)[number][];
+  services:
+    | readonly (typeof BOOKING_SERVICES)[number][]
+    | readonly (typeof HISTORY_SERVICES)[number][];
+  geoStatus?: GeoStatus;
+  onAmbulanceClick?: () => void;
 }) {
   return (
     <section aria-label={ariaLabel} className="mt-5">
       <h2 className="font-display text-xl font-extrabold tracking-tight text-slate-900 sm:text-2xl">
         {label}
       </h2>
-      <div
-        className="mt-3 flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2 [scrollbar-width:thin] sm:gap-4"
-        role="list"
-      >
-        {services.map((service) => (
-          <Link
-            key={service.key}
-            role="listitem"
-            to={service.href}
-            className="group flex min-h-[120px] min-w-[140px] flex-1 basis-0 shrink-0 snap-start flex-col items-center justify-center gap-2.5 rounded-2xl border border-sky-100/90 bg-white p-3.5 text-center shadow-[0_2px_10px_rgba(15,23,42,0.05)] outline-none transition-all duration-200 hover:-translate-y-0.5 hover:border-teal-200 hover:shadow-[0_8px_22px_rgba(13,148,136,0.12)] focus-visible:ring-2 focus-visible:ring-ring/60 active:scale-[0.985] sm:min-h-[128px] sm:min-w-0 sm:p-4"
+      <div className="mt-3 rounded-2xl border border-sky-200/70 bg-white/70 p-3 shadow-sm">
+        <div
+          className="grid [grid-template-columns:repeat(4,minmax(0,1fr))]"
+          role="group"
+          aria-label="Feature rows"
+        >
+          {services.map((service) => {
+            if (service.key === "ambulance") {
+              const locating = geoStatus?.state === "locating";
+              return (
+                <button
+                  key={service.key}
+                  type="button"
+                  role="listitem"
+                  onClick={onAmbulanceClick}
+                  disabled={locating}
+                  aria-busy={locating}
+                  className="group flex min-w-0 flex-col items-center justify-center gap-2 px-0.5 text-center outline-none disabled:cursor-wait"
+                >
+                  <span className={locating ? "relative opacity-60" : "relative"}>
+                    <service.icon
+                      className="size-12 shrink-0 sm:size-14 md:size-16"
+                    />
+                    {locating && (
+                      <span className="absolute inset-0 flex items-center justify-center">
+                        <Loader2 className="size-5 animate-spin text-sky-700" aria-hidden="true" />
+                      </span>
+                    )}
+                  </span>
+                  <span className="block max-w-full break-words text-[10px] font-bold leading-snug text-slate-900 sm:text-[11px] md:text-[12px]">
+                    {service.label}
+                  </span>
+                </button>
+              );
+            }
+            return (
+              <Link
+                key={service.key}
+                role="listitem"
+                to={service.href}
+                className="group flex min-w-0 flex-col items-center justify-center gap-2 px-0.5 text-center outline-none"
+              >
+                <service.icon
+                  className="size-12 shrink-0 sm:size-14 md:size-16"
+                />
+                <span
+                  className="block max-w-full break-words text-[10px] font-bold leading-snug text-slate-900 sm:text-[11px] md:text-[12px]"
+                >
+                  {service.label}
+                </span>
+              </Link>
+            );
+          })}
+        </div>
+        {geoStatus?.state === "locating" && (
+          <p
+            role="status"
+            aria-live="polite"
+            className="mt-2 flex items-center justify-center gap-1.5 text-[10px] font-semibold text-sky-700"
           >
-            <service.icon className="size-5 sm:size-6" />
-            <span className="block max-w-full break-words text-[12px] font-bold leading-snug text-slate-900 sm:text-[13px]">
-              {service.label}
-            </span>
-          </Link>
-        ))}
+            <Loader2 className="size-3 animate-spin" aria-hidden="true" />
+            Detecting your location...
+          </p>
+        )}
+        {geoStatus?.state === "error" && (
+          <p
+            role="alert"
+            className="mt-2 flex flex-wrap items-center justify-center gap-1.5 text-center text-[10px] font-semibold leading-4 text-rose-700"
+          >
+            <span>{geoStatus.message}</span>
+            <button
+              type="button"
+              onClick={onAmbulanceClick}
+              className="inline-flex items-center gap-1 font-bold text-rose-800 underline underline-offset-2"
+            >
+              <RefreshCw className="size-2.5" aria-hidden="true" /> Retry
+            </button>
+          </p>
+        )}
       </div>
     </section>
   );
@@ -205,13 +277,13 @@ function AnnouncementCarousel() {
   if (ads.length === 0) return null;
 
   return (
-    <section aria-label="LifeLink announcements" className="mt-5">
+    <section aria-label="LifeLink announcements" className="mt-5 overflow-hidden rounded-3xl">
       <div className="relative">
         <div ref={emblaRef} className="overflow-hidden rounded-3xl">
           <div className="flex touch-pan-y items-stretch">
             {ads.map((ad, index) => {
               const content = (
-                                      <div className="relative flex h-full min-h-56 w-full flex-col justify-end overflow-hidden rounded-3xl bg-foreground p-6 text-background sm:min-h-72 sm:p-8">
+                <div className="relative flex h-full min-h-56 w-full flex-col justify-end overflow-hidden rounded-3xl bg-foreground p-6 text-background sm:min-h-72 sm:p-8">
                   {ad.imageUrl && (
                     <img
                       src={ad.imageUrl}
@@ -229,14 +301,14 @@ function AnnouncementCarousel() {
                     <p className="text-[9.5px] font-bold uppercase tracking-[0.18em] text-white/70">
                       {ad.campaign}
                     </p>
-                                              <h2 className="mt-1 font-display text-2xl font-extrabold leading-tight text-white sm:text-3xl">
+                    <h2 className="mt-1 font-display text-2xl font-extrabold leading-tight text-white sm:text-3xl">
                       {ad.title}
                     </h2>
-                                              <p className="mt-1 text-[12.5px] leading-5 text-white/80 sm:text-[14px]">
+                    <p className="mt-1 text-[12.5px] leading-5 text-white/80 sm:text-[14px]">
                       {ad.description}
                     </p>
                     {ad.link && (
-                                                  <span className="mt-3 inline-flex items-center gap-1 rounded-full bg-white px-4 py-2 text-[11.5px] font-bold text-foreground">
+                      <span className="mt-3 inline-flex items-center gap-1 rounded-full bg-white px-4 py-2 text-[11.5px] font-bold text-foreground">
                         Learn more <ChevronRight className="size-3" />
                       </span>
                     )}
@@ -308,7 +380,63 @@ export default function MemberHomePage() {
   });
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [geoStatus, setGeoStatus] = useState<GeoStatus>({ state: "idle" });
+  const detectingLocation = useRef(false);
   const searchRef = useRef<HTMLInputElement>(null);
+
+  const detectAmbulanceLocation = useCallback(() => {
+    if (detectingLocation.current) return;
+    detectingLocation.current = true;
+    setGeoStatus({ state: "locating" });
+
+    const fail = (message: string) => {
+      detectingLocation.current = false;
+      setGeoStatus({ state: "error", message });
+    };
+
+    if (typeof navigator === "undefined" || !("geolocation" in navigator)) {
+      fail("Location access is required to book an ambulance. This browser cannot detect your location.");
+      return;
+    }
+
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        const { latitude, longitude, accuracy } = position.coords;
+        if (
+          !Number.isFinite(latitude) ||
+          !Number.isFinite(longitude) ||
+          latitude < -90 ||
+          latitude > 90 ||
+          longitude < -180 ||
+          longitude > 180
+        ) {
+          fail("Could not read a valid location. Move to an open area and try again.");
+          return;
+        }
+        detectingLocation.current = false;
+        setGeoStatus({ state: "idle" });
+        const params = new URLSearchParams({
+          auto: "1",
+          lat: latitude.toString(),
+          lng: longitude.toString(),
+        });
+        if (Number.isFinite(accuracy) && accuracy > 0) {
+          params.set("accuracy", Math.round(accuracy).toString());
+        }
+        navigate(`/ambulance?${params.toString()}`);
+      },
+      (positionError) => {
+        if (positionError.code === positionError.PERMISSION_DENIED) {
+          fail("Location access is required to book an ambulance. Allow location in your browser and retry.");
+        } else if (positionError.code === positionError.POSITION_UNAVAILABLE) {
+          fail("Your location is unavailable. Check that location services are on and retry.");
+        } else {
+          fail("Location detection timed out. Move to an open area and retry.");
+        }
+      },
+      { enableHighAccuracy: true, timeout: 15_000, maximumAge: 0 },
+    );
+  }, [navigate]);
 
   useEffect(() => {
     if (searchOpen) {
@@ -509,7 +637,13 @@ export default function MemberHomePage() {
           <AnnouncementCarousel />
         </AdErrorBoundary>
 
-        <ServiceRow label="Booking" ariaLabel="Booking services" services={BOOKING_SERVICES} />
+        <ServiceRow
+          label="Booking"
+          ariaLabel="Booking services"
+          services={BOOKING_SERVICES}
+          geoStatus={geoStatus}
+          onAmbulanceClick={detectAmbulanceLocation}
+        />
         <ServiceRow label="History" ariaLabel="History" services={HISTORY_SERVICES} />
       </div>
     </div>

@@ -4,17 +4,16 @@ import { useAuth } from "@/hooks/use-auth";
 import { cn } from "@/lib/utils";
 import useEmblaCarousel from "embla-carousel-react";
 import { useQuery } from "convex/react";
+
 import {
-  AmbulanceIcon,
-  CalendarIcon,
-  BloodDropIcon,
-  TestTubeIcon,
-  ReceiptIcon,
-  MedicalReportIcon,
-  DonationHeartIcon,
-  PrescriptionIcon,
-} from "@/components/lifelink/MemberDashboard3DIcons";
-import {
+  Ambulance,
+  Calendar,
+  Droplets,
+  TestTube,
+  Receipt,
+  FileText,
+  Heart,
+  Pill,
   ChevronRight,
   FlaskConical,
   Loader2,
@@ -43,7 +42,7 @@ const BOOKING_SERVICES = [
     label: "Ambulance Booking",
     description: "Emergency transport",
     href: "/ambulance?auto=1",
-    icon: AmbulanceIcon,
+    icon: Ambulance,
     color: "bg-teal-50 text-teal-700 ring-1 ring-teal-100",
   },
   {
@@ -51,7 +50,7 @@ const BOOKING_SERVICES = [
     label: "Appointment Booking",
     description: "Book a hospital visit",
     href: "/appointments",
-    icon: CalendarIcon,
+    icon: Calendar,
     color: "bg-sky-50 text-sky-700 ring-1 ring-sky-100",
   },
   {
@@ -59,7 +58,7 @@ const BOOKING_SERVICES = [
     label: "Blood Donation Slot Booking",
     description: "Reserve a camp slot",
     href: "/community/dashboard?section=donate&tab=camps",
-    icon: BloodDropIcon,
+    icon: Droplets,
     color: "bg-rose-50 text-rose-700 ring-1 ring-rose-100",
   },
   {
@@ -67,7 +66,7 @@ const BOOKING_SERVICES = [
     label: "Blood Test Booking",
     description: "Home sample collection",
     href: "/blood-tests",
-    icon: TestTubeIcon,
+    icon: TestTube,
     color: "bg-cyan-50 text-cyan-700 ring-1 ring-cyan-100",
   },
 ] as const;
@@ -78,7 +77,7 @@ const HISTORY_SERVICES = [
     label: "Hospital Bills",
     description: "Bills and payments",
     href: "/bills",
-    icon: ReceiptIcon,
+    icon: Receipt,
     color: "bg-sky-50 text-sky-700 ring-1 ring-sky-100",
   },
   {
@@ -86,7 +85,7 @@ const HISTORY_SERVICES = [
     label: "Hospital Reports",
     description: "Lab and medical reports",
     href: "/reports",
-    icon: MedicalReportIcon,
+    icon: FileText,
     color: "bg-teal-50 text-teal-700 ring-1 ring-teal-100",
   },
   {
@@ -94,7 +93,7 @@ const HISTORY_SERVICES = [
     label: "Donation History",
     description: "Your blood donations",
     href: "/donations",
-    icon: DonationHeartIcon,
+    icon: Heart,
     color: "bg-rose-50 text-rose-700 ring-1 ring-rose-100",
   },
   {
@@ -102,7 +101,7 @@ const HISTORY_SERVICES = [
     label: "Prescriptions",
     description: "Medicines and advice",
     href: "/prescriptions",
-    icon: PrescriptionIcon,
+    icon: Pill,
     color: "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-100",
   },
 ] as const;
@@ -151,9 +150,14 @@ function ServiceRow({
                   className="group flex min-w-0 flex-col items-center justify-center gap-2 px-0.5 text-center outline-none disabled:cursor-wait"
                 >
                   <span className={locating ? "relative opacity-60" : "relative"}>
-                    <service.icon
-                      className="size-12 shrink-0 sm:size-14 md:size-16"
-                    />
+                    <span
+                      className={cn(
+                        "flex size-12 shrink-0 items-center justify-center rounded-2xl sm:size-14 md:size-16",
+                        service.color,
+                      )}
+                    >
+                      <service.icon className="size-6 sm:size-7" />
+                    </span>
                     {locating && (
                       <span className="absolute inset-0 flex items-center justify-center">
                         <Loader2 className="size-5 animate-spin text-sky-700" aria-hidden="true" />
@@ -173,9 +177,14 @@ function ServiceRow({
                 to={service.href}
                 className="group flex min-w-0 flex-col items-center justify-center gap-2 px-0.5 text-center outline-none"
               >
-                <service.icon
-                  className="size-12 shrink-0 sm:size-14 md:size-16"
-                />
+                <span
+                  className={cn(
+                    "flex size-12 shrink-0 items-center justify-center rounded-2xl sm:size-14 md:size-16",
+                    service.color,
+                  )}
+                >
+                  <service.icon className="size-6 sm:size-7" />
+                </span>
                 <span
                   className="block max-w-full break-words text-[10px] font-bold leading-snug text-slate-900 sm:text-[11px] md:text-[12px]"
                 >

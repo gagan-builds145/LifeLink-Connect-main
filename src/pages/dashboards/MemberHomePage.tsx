@@ -40,7 +40,7 @@ function initials(name?: string | null) {
 const BOOKING_SERVICES = [
   {
     key: "ambulance",
-    label: "Ambulance",
+    label: "Ambulance Booking",
     description: "Emergency transport",
     href: "/ambulance?auto=1",
     icon: AmbulanceIcon,
@@ -48,7 +48,7 @@ const BOOKING_SERVICES = [
   },
   {
     key: "appointments",
-    label: "Appointment",
+    label: "Appointment Booking",
     description: "Book a hospital visit",
     href: "/appointments",
     icon: CalendarIcon,
@@ -56,7 +56,7 @@ const BOOKING_SERVICES = [
   },
   {
     key: "donation-slots",
-    label: "Blood Donation",
+    label: "Blood Donation Slot Booking",
     description: "Reserve a camp slot",
     href: "/community/dashboard?section=donate&tab=camps",
     icon: BloodDropIcon,
@@ -64,7 +64,7 @@ const BOOKING_SERVICES = [
   },
   {
     key: "blood-tests",
-    label: "Lab Test",
+    label: "Blood Test Booking",
     description: "Home sample collection",
     href: "/blood-tests",
     icon: TestTubeIcon,
@@ -75,7 +75,7 @@ const BOOKING_SERVICES = [
 const HISTORY_SERVICES = [
   {
     key: "bills",
-    label: "Bills",
+    label: "Hospital Bills",
     description: "Bills and payments",
     href: "/bills",
     icon: ReceiptIcon,
@@ -83,7 +83,7 @@ const HISTORY_SERVICES = [
   },
   {
     key: "reports",
-    label: "Reports",
+    label: "Hospital Reports",
     description: "Lab and medical reports",
     href: "/reports",
     icon: MedicalReportIcon,
@@ -91,7 +91,7 @@ const HISTORY_SERVICES = [
   },
   {
     key: "donations",
-    label: "History",
+    label: "Donation History",
     description: "Your blood donations",
     href: "/donations",
     icon: DonationHeartIcon,
@@ -228,18 +228,7 @@ class AdErrorBoundary extends React.Component<
   }
   render() {
     if (this.state.hasError) {
-      return (
-        <div className="mt-5 rounded-2xl border border-dashed border-sky-200 bg-white/70 px-4 py-6 text-center text-[11.5px] text-slate-500">
-          Announcements are temporarily unavailable.
-          <button
-            type="button"
-            className="mt-2 block w-full text-[10.5px] font-semibold text-primary underline"
-            onClick={() => this.setState({ hasError: false })}
-          >
-            Try again
-          </button>
-        </div>
-      );
+      return null;
     }
     return this.props.children;
   }

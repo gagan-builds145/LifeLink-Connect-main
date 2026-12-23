@@ -59,7 +59,7 @@ const BOOKING_SERVICES = [
     description: "Reserve a camp slot",
     href: "/community/dashboard?section=donate&tab=camps",
     icon: Droplets,
-    color: "bg-rose-50 text-rose-700 ring-1 ring-rose-100",
+    color: "bg-slate-50 text-slate-700 ring-1 ring-slate-200",
   },
   {
     key: "blood-tests",
@@ -94,7 +94,7 @@ const HISTORY_SERVICES = [
     description: "Your blood donations",
     href: "/donations",
     icon: Heart,
-    color: "bg-rose-50 text-rose-700 ring-1 ring-rose-100",
+    color: "bg-slate-50 text-slate-700 ring-1 ring-slate-200",
   },
   {
     key: "prescriptions",

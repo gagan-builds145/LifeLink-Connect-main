@@ -34,6 +34,7 @@ const MemberBillsPage = lazy(() => import("./pages/MemberBillsPage.tsx"));
 const MemberReportsPage = lazy(() => import("./pages/MemberReportsPage.tsx"));
 const MemberDonationsPage = lazy(() => import("./pages/MemberDonationsPage.tsx"));
 const MemberBloodTestsPage = lazy(() => import("./pages/MemberBloodTestsPage.tsx"));
+const AppointmentDiscoveryPage = lazy(() => import("./pages/AppointmentDiscoveryPage.tsx"));
 const SignupRequestor = lazy(() => import("./pages/signup/SignupRequestor.tsx"));
 const SignupRedCross = lazy(() => import("./pages/signup/SignupRedCross.tsx"));
 const SignupGuardian = lazy(() => import("./pages/signup/SignupGuardian.tsx"));
@@ -75,7 +76,7 @@ const NotFound = lazy(() => import("./pages/NotFound.tsx"));
  * load" card, with a retry, instead of the global error screen, and starts
  * fresh whenever the route changes.
  */
-function WorkspaceBoundary({
+export function WorkspaceBoundary({
   label,
   children,
 }: {
@@ -103,7 +104,7 @@ function WorkspaceBoundary({
  * everyone else, including a sign-up that has not chosen a role yet, sees the
  * public page.
  */
-function HomeRoute() {
+export function HomeRoute() {
   const { isLoading, isAuthenticated, user } = useAuth();
   const location = useLocation();
   const decision = resolveHomeRoute({
@@ -121,7 +122,7 @@ function HomeRoute() {
   return <Navigate to={decision.to} replace />;
 }
 
-function RouteLoading() {
+export function RouteLoading() {
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-background">
       <div
@@ -280,7 +281,7 @@ class RootErrorBoundary extends React.Component<
 
 const convex = new ConvexReactClient(import.meta.env.VITE_CONVEX_URL as string);
 
-function RouteSyncer() {
+export function RouteSyncer() {
   const location = useLocation();
 
   useEffect(() => {
@@ -312,7 +313,7 @@ function RouteSyncer() {
  * Resets the root error boundary after in-app navigation so a failure on one
  * route (or a one-off load glitch) does not block every other page.
  */
-function BoundaryRouteWatcher() {
+export function BoundaryRouteWatcher() {
   const location = useLocation();
   const resetBoundary = useContext(BoundaryResetContext);
   useEffect(() => {
@@ -671,6 +672,33 @@ createRoot(document.getElementById("root")!).render(
                     >
                       <WorkspaceBoundary label="Blood test booking">
                         <MemberBloodTestsPage />
+                      </WorkspaceBoundary>
+                    </RequireRole>
+                  </RequireAuth>
+                }
+              />
+              <Route
+                path="/appointments"
+                element={
+                  <RequireAuth
+                    redirectImmediately
+                    title="Sign in to book an appointment"
+                    description="Smart appointment discovery and Lily are available to signed-in Members."
+                  >
+                    <RequireRole
+                      roles={[
+                        "community",
+                        "donor",
+                        "requestor",
+                        "member",
+                        "doctor",
+                        "nurse",
+                        "ward_boy",
+                        "guardian",
+                      ]}
+                    >
+                      <WorkspaceBoundary label="Appointment discovery">
+                        <AppointmentDiscoveryPage />
                       </WorkspaceBoundary>
                     </RequireRole>
                   </RequireAuth>

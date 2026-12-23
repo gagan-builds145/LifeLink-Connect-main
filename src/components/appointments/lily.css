@@ -1,0 +1,189 @@
+/* Lily assistant animations. All motion stays inside her panel. */
+.lily-wrap {
+  position: relative;
+  aspect-ratio: 240 / 260;
+  margin-inline: auto;
+  user-select: none;
+}
+
+.lily-aura {
+  position: absolute;
+  inset: 7%;
+  border-radius: 9999px;
+  background:
+    radial-gradient(circle at 32% 28%, rgba(153, 246, 228, 0.85), transparent 55%),
+    radial-gradient(circle at 72% 68%, rgba(196, 181, 253, 0.55), transparent 55%),
+    radial-gradient(circle at 50% 50%, rgba(125, 211, 252, 0.55), transparent 70%);
+  filter: blur(18px);
+  animation: lily-aura 4.8s ease-in-out infinite;
+}
+
+.lily-svg {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  filter: drop-shadow(0 18px 20px rgba(15, 76, 92, 0.14));
+}
+
+.lily-character {
+  transform-origin: 120px 240px;
+  animation: lily-breathe 5.2s ease-in-out infinite;
+}
+
+.lily-eyes {
+  transform-origin: 120px 102px;
+  animation: lily-blink 5.2s infinite;
+}
+
+.lily-listen-waves {
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+
+.lily-thought-dots {
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+
+.lily-talk-mouth {
+  opacity: 0;
+  transform-origin: 120px 131px;
+}
+
+/* Listening: gentle head tilt, attentive eyes and soft wave arcs. */
+.lily-mood-listening .lily-character {
+  animation: lily-listen-tilt 2.6s ease-in-out infinite;
+}
+
+.lily-mood-listening .lily-eyes {
+  animation: lily-blink 3.4s infinite;
+}
+
+.lily-mood-listening .lily-listen-waves {
+  opacity: 1;
+  animation: lily-wave 1.5s ease-in-out infinite;
+}
+
+/* Thinking: eyes glance up, three dots appear, subtle lean. */
+.lily-mood-thinking .lily-character {
+  animation: lily-think 2.3s ease-in-out infinite;
+}
+
+.lily-mood-thinking .lily-eyes {
+  animation: none;
+  transform: translateY(-2.5px);
+}
+
+.lily-mood-thinking .lily-mouth .lily-smile {
+  d: path("M112 132 Q120 134 128 132");
+}
+
+.lily-mood-thinking .lily-thought-dots {
+  opacity: 1;
+  animation: lily-dots 1.15s ease-in-out infinite;
+}
+
+/* Speaking: animated mouth and very gentle body motion. */
+.lily-mood-speaking .lily-talk-mouth {
+  opacity: 1;
+  animation: lily-talk 0.36s ease-in-out infinite;
+}
+
+.lily-mood-speaking .lily-smile {
+  opacity: 0;
+}
+
+.lily-mood-speaking .lily-character {
+  animation: lily-breathe 5.2s ease-in-out infinite, lily-speak-body 0.9s ease-in-out infinite;
+}
+
+/* Reaction: one small bounce when a symptom is selected. */
+.lily-mood-react .lily-character {
+  animation: lily-react 0.62s ease-out 1, lily-breathe 5.2s ease-in-out infinite;
+}
+
+.lily-mood-react .lily-eyes {
+  animation: lily-blink 5.2s infinite, lily-happy-eyes 0.62s ease-out 1;
+}
+
+.lily-mood-react .lily-aura {
+  animation: lily-aura-pop 0.62s ease-out 1;
+}
+
+@keyframes lily-breathe {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-3px) scale(1.008); }
+}
+
+@keyframes lily-aura {
+  0%, 100% { opacity: 0.72; transform: scale(0.98); }
+  50% { opacity: 1; transform: scale(1.05); }
+}
+
+@keyframes lily-aura-pop {
+  0% { transform: scale(1); opacity: 0.7; }
+  45% { transform: scale(1.13); opacity: 1; }
+  100% { transform: scale(1); opacity: 0.8; }
+}
+
+@keyframes lily-blink {
+  0%, 43%, 47%, 100% { transform: scaleY(1); }
+  45% { transform: scaleY(0.08); }
+}
+
+@keyframes lily-listen-tilt {
+  0%, 100% { transform: rotate(0deg) translateY(0); }
+  50% { transform: rotate(2.2deg) translateY(-2px); }
+}
+
+@keyframes lily-think {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  50% { transform: translateY(-2px) rotate(-1.6deg); }
+}
+
+@keyframes lily-speak-body {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-1.4px); }
+}
+
+@keyframes lily-talk {
+  0%, 100% { transform: scaleY(0.45); }
+  50% { transform: scaleY(1.12); }
+}
+
+@keyframes lily-wave {
+  0%, 100% { opacity: 0.25; transform: translateX(0); }
+  50% { opacity: 1; transform: translateX(2px); }
+}
+
+@keyframes lily-dots {
+  0%, 100% { transform: translateY(0); opacity: 0.45; }
+  50% { transform: translateY(-3px); opacity: 1; }
+}
+
+@keyframes lily-react {
+  0% { transform: translateY(0) scale(1); }
+  35% { transform: translateY(-10px) scale(1.025); }
+  68% { transform: translateY(2px) scale(0.99); }
+  100% { transform: translateY(0) scale(1); }
+}
+
+@keyframes lily-happy-eyes {
+  0%, 100% { transform: scaleY(1); }
+  45% { transform: scaleY(0.55); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lily-character,
+  .lily-eyes,
+  .lily-aura,
+  .lily-listen-waves,
+  .lily-thought-dots,
+  .lily-talk-mouth {
+    animation: none !important;
+  }
+  .lily-talk-mouth {
+    opacity: 1;
+  }
+}

@@ -309,6 +309,12 @@ const schema = defineSchema(
       status: orgStatusValidator,
       verifiedAt: v.optional(v.number()),
       verifiedBy: v.optional(v.string()),
+      /** KPME certificate number for hospitals, stored after server validation. */
+      kpmeNumber: v.optional(v.string()),
+      /** Review outcome and audit link for administrator verification. */
+      rejectionReason: v.optional(v.string()),
+      reviewedByUserId: v.optional(v.id("users")),
+      reviewedAt: v.optional(v.number()),
       createdByUserId: v.optional(v.id("users")),
       // Institutional transfer policy. Auto-allocation only happens between
       // facilities that explicitly opted in to a pre-authorised agreement.
@@ -2130,12 +2136,16 @@ const schema = defineSchema(
       phone: v.optional(v.string()),
       reason: v.optional(v.string()),
       status: v.union(v.literal("booked"), v.literal("cancelled")),
+      /** Set when a signed-in member books through appointment discovery. */
+      userId: v.optional(v.id("users")),
       createdByUserId: v.id("users"),
       createdAt: v.number(),
       updatedAt: v.number(),
     })
       .index("by_org_date", ["organizationId", "date"])
-      .index("by_doctor_date", ["doctorProfileId", "date"]),
+      .index("by_doctor_date", ["doctorProfileId", "date"])
+      .index("by_user", ["userId"])
+      .index("by_donor_id", ["donorId"]),
 
     /** Daily presence of hospital staff, marked by the receptionist. */
     staffAttendance: defineTable({
@@ -2305,6 +2315,13 @@ const schema = defineSchema(
       // Staff details collected by the hospital sign-up wizard.
       qualification: v.optional(v.string()),
       registrationNumber: v.optional(v.string()),
+      /** Verification state for doctors and nurses. Missing legacy rows are approved. */
+      verificationStatus: v.optional(
+        v.union(v.literal("pending"), v.literal("approved"), v.literal("rejected")),
+      ),
+      rejectionReason: v.optional(v.string()),
+      reviewedByUserId: v.optional(v.id("users")),
+      reviewedAt: v.optional(v.number()),
       department: v.optional(v.string()),
       consultationTimings: v.optional(v.string()),
       shiftTimings: v.optional(v.string()),

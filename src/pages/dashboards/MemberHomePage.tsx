@@ -50,7 +50,7 @@ const BOOKING_SERVICES = [
     key: "appointments",
     label: "Appointment",
     description: "Book a hospital visit",
-    href: "/community/dashboard?section=donate&tab=appointments",
+    href: "/appointments",
     icon: CalendarIcon,
     color: "bg-sky-50 text-sky-700 ring-1 ring-sky-100",
   },
@@ -469,7 +469,7 @@ export default function MemberHomePage() {
         key: `hospital-${hospital._id}`,
         title: hospital.name,
         subtitle: `${hospital.city}${hospital.area ? ` · ${hospital.area}` : ""}`,
-        href: "/community/dashboard?section=donate&tab=appointments",
+        href: "/appointments",
         kind: "Hospital",
       }));
     const extraServices: Array<{
@@ -488,7 +488,7 @@ export default function MemberHomePage() {
         key: "service-find-hospital",
         title: "Find a hospital",
         subtitle: "Search hospitals and book an appointment",
-        href: "/community/dashboard?section=donate&tab=appointments",
+        href: "/appointments",
         kind: "Service",
       });
     }

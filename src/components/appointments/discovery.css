@@ -1,0 +1,61 @@
+/* Smooth search-to-conversation transition for appointment discovery. */
+.appointment-ai-enter {
+  transform-origin: top center;
+  animation: appointment-ai-expand 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.appointment-result-enter {
+  animation: appointment-result-in 0.28s ease-out both;
+}
+
+@keyframes appointment-ai-expand {
+  from {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes appointment-result-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Small bouncing dots used while Lily waits for the server reply. */
+.lily-typing-dot {
+  animation: lily-typing 1s infinite ease-in-out;
+}
+.lily-typing-dot:nth-child(2) {
+  animation-delay: 0.16s;
+}
+.lily-typing-dot:nth-child(3) {
+  animation-delay: 0.32s;
+}
+
+@keyframes lily-typing {
+  0%, 80%, 100% {
+    opacity: 0.35;
+    transform: translateY(0);
+  }
+  40% {
+    opacity: 1;
+    transform: translateY(-3px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .appointment-ai-enter,
+  .appointment-result-enter,
+  .lily-typing-dot {
+    animation: none !important;
+  }
+}

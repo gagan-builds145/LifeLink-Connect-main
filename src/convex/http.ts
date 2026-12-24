@@ -2,6 +2,7 @@ import { httpRouter } from "convex/server";
 import { httpAction } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { auth } from "./auth";
+import type { Id } from "./_generated/dataModel";
 
 const http = httpRouter();
 
@@ -111,6 +112,39 @@ http.route({
       providerStatus: callStatus,
     });
     // Providers only need a 2xx acknowledgement; no call details are echoed.
+    return new Response(null, { status: 204 });
+  }),
+});
+
+/**
+ * Service-worker delivery acknowledgement. A push payload carries a random
+ * per-delivery token; only that token can mark the notification as displayed.
+ * No subscription or medical data is accepted or returned here.
+ */
+http.route({
+  path: "/push/ack",
+  method: "POST",
+  handler: httpAction(async (ctx, request) => {
+    let deliveryId = "";
+    let token = "";
+    try {
+      const body = (await request.json()) as { deliveryId?: unknown; token?: unknown };
+      deliveryId = typeof body.deliveryId === "string" ? body.deliveryId : "";
+      token = typeof body.token === "string" ? body.token : "";
+    } catch {
+      return new Response(null, { status: 400 });
+    }
+    if (!deliveryId || !token || deliveryId.length > 64 || token.length > 128) {
+      return new Response(null, { status: 400 });
+    }
+    try {
+      await ctx.runMutation(internal.push.ackDelivery, {
+        deliveryId: deliveryId as Id<"pushDeliveries">,
+        token,
+      });
+    } catch {
+      // Invalid or stale acknowledgement: ignore quietly.
+    }
     return new Response(null, { status: 204 });
   }),
 });

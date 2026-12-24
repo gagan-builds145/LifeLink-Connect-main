@@ -13,8 +13,8 @@ import {
   AdminCard,
   PeriodTable,
   StatTile,
-  istToday,
 } from "@/pages/dashboards/hospital/admin/shared";
+import { istToday } from "@/pages/dashboards/hospital/admin/sharedUtils";
 import { useMutation, useQuery } from "convex/react";
 import {
   Activity,

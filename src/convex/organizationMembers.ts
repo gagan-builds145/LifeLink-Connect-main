@@ -461,7 +461,6 @@ export const acceptInvitation = mutation({
         );
       }
     }
-    const now2 = now;
     await ctx.db.patch(membership._id, {
       status: "active",
       activatedAt: now,
@@ -1062,7 +1061,7 @@ export const backfillHospitalMemberships = internalMutation({
           continue;
         }
         const now = Date.now();
-        const membershipId = await ctx.db.insert("organizationMembers", {
+        await ctx.db.insert("organizationMembers", {
           organizationId: org._id,
           userId: staff.userId,
           staffProfileId: staff._id,

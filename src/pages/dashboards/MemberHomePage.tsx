@@ -1,4 +1,5 @@
 import { api } from "@/convex/_generated/api";
+import { LilyIcon } from "@/components/appointments/LilyIcon";
 import { LifeLinkLogo } from "@/components/lifelink/Logo";
 import { useAuth } from "@/hooks/use-auth";
 import { cn } from "@/lib/utils";
@@ -18,7 +19,6 @@ import {
   FlaskConical,
   Loader2,
   RefreshCw,
-  Search,
   Stethoscope,
   UserRound,
   X,
@@ -39,62 +39,62 @@ function initials(name?: string | null) {
 const BOOKING_SERVICES = [
   {
     key: "ambulance",
-    label: "Ambulance Booking",
+    label: "Ambulance",
     description: "Emergency transport",
     href: "/ambulance?auto=1",
     icon: Ambulance,
-    color: "bg-teal-50 text-teal-700 ring-1 ring-teal-100",
+    color: "bg-red-100 text-red-700 ring-1 ring-red-200",
   },
   {
     key: "appointments",
-    label: "Appointment Booking",
+    label: "Appointment",
     description: "Book a hospital visit",
     href: "/appointments",
     icon: Calendar,
-    color: "bg-sky-50 text-sky-700 ring-1 ring-sky-100",
+    color: "bg-sky-100 text-sky-700 ring-1 ring-sky-200",
   },
   {
     key: "donation-slots",
-    label: "Blood Donation Slot Booking",
+    label: "Donation",
     description: "Reserve a camp slot",
     href: "/community/dashboard?section=donate&tab=camps",
     icon: Droplets,
-    color: "bg-slate-50 text-slate-700 ring-1 ring-slate-200",
+    color: "bg-rose-100 text-rose-700 ring-1 ring-rose-200",
   },
   {
     key: "blood-tests",
-    label: "Blood Test Booking",
+    label: "Test",
     description: "Home sample collection",
     href: "/blood-tests",
     icon: TestTube,
-    color: "bg-cyan-50 text-cyan-700 ring-1 ring-cyan-100",
+    color: "bg-violet-100 text-violet-700 ring-1 ring-violet-200",
   },
 ] as const;
 
 const HISTORY_SERVICES = [
   {
     key: "bills",
-    label: "Hospital Bills",
+    label: "Bills",
     description: "Bills and payments",
     href: "/bills",
     icon: Receipt,
-    color: "bg-sky-50 text-sky-700 ring-1 ring-sky-100",
+    color: "bg-amber-100 text-amber-700 ring-1 ring-amber-200",
   },
   {
     key: "reports",
-    label: "Hospital Reports",
+    label: "Reports",
     description: "Lab and medical reports",
     href: "/reports",
     icon: FileText,
-    color: "bg-teal-50 text-teal-700 ring-1 ring-teal-100",
+    color: "bg-teal-100 text-teal-700 ring-1 ring-teal-200",
   },
   {
     key: "donations",
-    label: "Donation History",
+    label: "History",
     description: "Your blood donations",
     href: "/donations",
     icon: Heart,
-    color: "bg-slate-50 text-slate-700 ring-1 ring-slate-200",
+    color: "bg-pink-100 text-pink-700 ring-1 ring-pink-200",
   },
   {
     key: "prescriptions",
@@ -102,7 +102,7 @@ const HISTORY_SERVICES = [
     description: "Medicines and advice",
     href: "/prescriptions",
     icon: Pill,
-    color: "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-100",
+    color: "bg-emerald-100 text-emerald-700 ring-1 ring-emerald-200",
   },
 ] as const;
 
@@ -130,9 +130,9 @@ function ServiceRow({
       <h2 className="font-display text-xl font-extrabold tracking-tight text-slate-900 sm:text-2xl">
         {label}
       </h2>
-      <div className="mt-3 rounded-2xl border border-sky-200/70 bg-white/70 p-3 shadow-sm">
+      <div className="mt-3">
         <div
-          className="grid [grid-template-columns:repeat(4,minmax(0,1fr))]"
+          className="grid [grid-template-columns:repeat(4,minmax(0,1fr))] gap-2 sm:gap-3"
           role="group"
           aria-label="Feature rows"
         >
@@ -147,7 +147,7 @@ function ServiceRow({
                   onClick={onAmbulanceClick}
                   disabled={locating}
                   aria-busy={locating}
-                  className="group flex min-w-0 flex-col items-center justify-center gap-2 px-0.5 text-center outline-none disabled:cursor-wait"
+                  className="group flex min-w-0 flex-col items-center justify-center gap-2 rounded-2xl border border-sky-200/70 bg-white/80 px-1.5 py-3 text-center shadow-sm outline-none disabled:cursor-wait"
                 >
                   <span className={locating ? "relative opacity-60" : "relative"}>
                     <span
@@ -175,7 +175,7 @@ function ServiceRow({
                 key={service.key}
                 role="listitem"
                 to={service.href}
-                className="group flex min-w-0 flex-col items-center justify-center gap-2 px-0.5 text-center outline-none"
+                className="group flex min-w-0 flex-col items-center justify-center gap-2 rounded-2xl border border-sky-200/70 bg-white/80 px-1.5 py-3 text-center shadow-sm outline-none"
               >
                 <span
                   className={cn(
@@ -372,15 +372,13 @@ export default function MemberHomePage() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const me = useQuery(api.profiles.me);
-  const hospitals = useQuery(api.profiles.publicOrganizations, {
-    type: "hospital",
-    scope: "country",
-  });
-  const [searchOpen, setSearchOpen] = useState(false);
-  const [query, setQuery] = useState("");
+  const [query] = useState("");
+  void query;
   const [geoStatus, setGeoStatus] = useState<GeoStatus>({ state: "idle" });
   const detectingLocation = useRef(false);
   const searchRef = useRef<HTMLInputElement>(null);
+  void searchRef;
+  void query;
 
   const detectAmbulanceLocation = useCallback(() => {
     if (detectingLocation.current) return;
@@ -436,72 +434,6 @@ export default function MemberHomePage() {
     );
   }, [navigate]);
 
-  useEffect(() => {
-    if (searchOpen) {
-      window.setTimeout(() => searchRef.current?.focus(), 180);
-    }
-  }, [searchOpen]);
-
-  const results = useMemo(() => {
-    const term = query.trim().toLowerCase();
-    if (!term) return [];
-    const serviceMatches = ALL_SERVICES.filter(
-      (service) =>
-        service.label.toLowerCase().includes(term) ||
-        service.description.toLowerCase().includes(term),
-    ).map((service) => ({
-      key: `service-${service.key}`,
-      title: service.label,
-      subtitle: service.description,
-      href: service.href,
-      kind: "Service",
-    }));
-    const hospitalMatches = (hospitals ?? [])
-      .filter(
-        (hospital) =>
-          hospital.name.toLowerCase().includes(term) ||
-          hospital.city.toLowerCase().includes(term),
-      )
-      .slice(0, 6)
-      .map((hospital) => ({
-        key: `hospital-${hospital._id}`,
-        title: hospital.name,
-        subtitle: `${hospital.city}${hospital.area ? ` · ${hospital.area}` : ""}`,
-        href: "/appointments",
-        kind: "Hospital",
-      }));
-    const extraServices: Array<{
-      key: string;
-      title: string;
-      subtitle: string;
-      href: string;
-      kind: string;
-    }> = [];
-    if (
-      term.includes("hospital") ||
-      term.includes("doctor") ||
-      term.includes("appointment")
-    ) {
-      extraServices.push({
-        key: "service-find-hospital",
-        title: "Find a hospital",
-        subtitle: "Search hospitals and book an appointment",
-        href: "/appointments",
-        kind: "Service",
-      });
-    }
-    if (term.includes("setting") || term.includes("profile")) {
-      extraServices.push({
-        key: "service-settings",
-        title: "Member Settings",
-        subtitle: "Profile, password, email and preferences",
-        href: "/settings",
-        kind: "Service",
-      });
-    }
-    return [...serviceMatches, ...extraServices, ...hospitalMatches].slice(0, 10);
-  }, [query, hospitals]);
-
   const displayName = me?.memberProfile?.fullName ?? me?.user.name ?? user?.name ?? "Member";
   const avatarUrl = me?.user.avatarUrl ?? null;
 
@@ -513,56 +445,21 @@ export default function MemberHomePage() {
           <span
             className={cn(
               "shrink-0 transition-all duration-300 ease-out",
-              searchOpen && "max-sm:w-0 max-sm:overflow-hidden max-sm:opacity-0",
+              false && "max-sm:w-0 max-sm:overflow-hidden max-sm:opacity-0",
             )}
           >
             <LifeLinkLogo compact />
           </span>
           <div className="flex min-w-0 flex-1 items-center justify-end gap-2">
-            <div
-              className={cn(
-                "flex items-center overflow-hidden rounded-full border border-sky-100 bg-card shadow-sm transition-[width,opacity] duration-300 ease-out",
-                searchOpen
-                  ? "min-w-0 flex-1 opacity-100 sm:flex-none sm:w-[min(62vw,360px)]"
-                  : "w-11 shrink-0 opacity-100",
-              )}
+            <button
+              type="button"
+              onClick={() => navigate("/lily")}
+              aria-label="Open Lily AI assistant"
+              className="flex items-center gap-2 rounded-full border border-sky-100 bg-card px-3 py-2 shadow-sm transition hover:border-teal-200 hover:text-teal-700"
             >
-              <button
-                type="button"
-                aria-label={searchOpen ? "Search LifeLink" : "Open search"}
-                onClick={() => {
-                  if (!searchOpen) setSearchOpen(true);
-                }}
-                className="flex size-11 shrink-0 items-center justify-center text-foreground transition-colors hover:text-primary"
-              >
-                <Search className="size-[18px]" />
-              </button>
-              <input
-                ref={searchRef}
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder="Search services, hospitals…"
-                aria-label="Search healthcare services and hospitals"
-                tabIndex={searchOpen ? 0 : -1}
-                className={cn(
-                  "min-w-0 flex-1 bg-transparent pr-1 text-[12.5px] text-foreground outline-none placeholder:text-muted-foreground",
-                  !searchOpen && "pointer-events-none opacity-0",
-                )}
-              />
-              {searchOpen && (
-                <button
-                  type="button"
-                  aria-label="Close search"
-                  onClick={() => {
-                    setSearchOpen(false);
-                    setQuery("");
-                  }}
-                  className="flex size-9 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
-                >
-                  <X className="size-4" />
-                </button>
-              )}
-            </div>
+              <LilyIcon className="size-7" />
+              <span className="hidden text-[12px] font-semibold text-foreground sm:inline">Lily</span>
+            </button>
 
             <button
               type="button"
@@ -584,52 +481,6 @@ export default function MemberHomePage() {
             </button>
           </div>
         </header>
-
-        {searchOpen && query.trim() && (
-          <section
-            aria-label="Search results"
-            className="mt-3 overflow-hidden rounded-2xl border border-border bg-card shadow-lg"
-          >
-            {results.length === 0 ? (
-              <p className="px-4 py-4 text-[12px] text-muted-foreground">
-                No matching services or hospitals. Try “appointments”, “ambulance” or a city.
-              </p>
-            ) : (
-              <ul className="divide-y divide-border">
-                {results.map((result) => (
-                  <li key={result.key}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        navigate(result.href);
-                        setSearchOpen(false);
-                        setQuery("");
-                      }}
-                      className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/50"
-                    >
-                      <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
-                        {result.kind === "Hospital" ? (
-                          <Stethoscope className="size-4" />
-                        ) : (
-                          <FlaskConical className="size-4" />
-                        )}
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[12.5px] font-semibold">
-                          {result.title}
-                        </span>
-                        <span className="block truncate text-[10.5px] text-muted-foreground">
-                          {result.subtitle}
-                        </span>
-                      </span>
-                      <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-        )}
 
         <AdErrorBoundary>
           <AnnouncementCarousel />

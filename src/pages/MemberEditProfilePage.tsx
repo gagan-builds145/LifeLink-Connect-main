@@ -1,11 +1,9 @@
 import { api } from "@/convex/_generated/api";
-import { LogoutDialog } from "@/components/lifelink/LogoutConfirmation";
 import { PhotoUpload } from "@/components/lifelink/PhotoUpload";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { useLogoutConfirmation } from "@/hooks/use-logout-confirmation";
 import {
   findDistrict,
   findState,
@@ -16,7 +14,7 @@ import {
   validateFullName,
   validatePhone,
 } from "@/lib/memberValidation";
-import { cn, friendlyError } from "@/lib/utils";
+import { friendlyError } from "@/lib/utils";
 import { useMutation, useQuery } from "convex/react";
 import { ArrowLeft, CheckCircle2, Loader2, UserRound } from "lucide-react";
 import { useMemo, useState } from "react";

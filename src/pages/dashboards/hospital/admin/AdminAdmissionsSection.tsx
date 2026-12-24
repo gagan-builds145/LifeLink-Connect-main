@@ -21,7 +21,8 @@ import {
 } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
-import { AdminCard, selectClass } from "./shared";
+import { AdminCard } from "./shared";
+import { selectClass } from "./sharedUtils";
 
 type AdmissionRow = NonNullable<
   FunctionReturnType<typeof api.hospitalOps.listAdmissions>

@@ -3,7 +3,7 @@ import { LogoutDialog } from "@/components/lifelink/LogoutConfirmation";
 import { Button } from "@/components/ui/button";
 import { useLogoutConfirmation } from "@/hooks/use-logout-confirmation";
 import { dashboardPathForRole, type AppRole } from "@/lib/roles";
-import { cn, friendlyError } from "@/lib/utils";
+import { friendlyError } from "@/lib/utils";
 import { useMutation, useQuery } from "convex/react";
 import {
   BellRing,

@@ -11,6 +11,7 @@ import {
   type HospitalType,
   type TriState,
 } from "./hospitalSignup";
+import { validateKpmeNumber, validateStaffRegistrationNumber } from "./verification";
 
 export type StaffCategoryKey =
   | "doctor"
@@ -263,7 +264,8 @@ export function missingStaffFields(staff: StaffDraft): string[] {
   missing.push(...salaryCheck.errors);
 
   if (staff.category === "doctor") {
-    if (!staff.credentialNumber.trim()) missing.push("MCR registration number");
+    const credential = validateStaffRegistrationNumber("doctor", staff.credentialNumber);
+    if (!credential.ok) missing.push(credential.error);
     if (!staff.specialization.trim()) missing.push("Medical specialization");
     if (!staff.experienceYears.trim()) missing.push("Years of experience");
     else if (!isValidExperienceYears(staff.experienceYears)) {
@@ -271,7 +273,8 @@ export function missingStaffFields(staff: StaffDraft): string[] {
     }
   }
   if (staff.category === "nurse") {
-    if (!staff.credentialNumber.trim()) missing.push("KSNC registration number");
+    const credential = validateStaffRegistrationNumber("nurse", staff.credentialNumber);
+    if (!credential.ok) missing.push(credential.error);
     if (!staff.experienceYears.trim()) missing.push("Years of experience");
     else if (!isValidExperienceYears(staff.experienceYears)) {
       missing.push("Years of experience must be a whole number from 0 to 60");
@@ -343,10 +346,9 @@ export function validateHospitalDetails(details: HospitalDetailsDraft): Hospital
   } else if (details.name.trim().length > 160) {
     errors.name = "The hospital name must be under 160 characters.";
   }
-  if (!details.kpmeNumber.trim()) {
-    errors.kpmeNumber = "Enter the KPME certificate number.";
-  } else if (!/^[A-Za-z0-9/-]{5,}$/.test(details.kpmeNumber.trim())) {
-    errors.kpmeNumber = "Use the number printed on the certificate (letters and digits only).";
+  const kpme = validateKpmeNumber(details.kpmeNumber);
+  if (!kpme.ok) {
+    errors.kpmeNumber = kpme.error;
   }
   if (!details.hospitalType) {
     errors.hospitalType = "Select the hospital type.";
@@ -617,6 +619,7 @@ export type RegisterHospitalStaff = {
 
 export type RegisterHospitalPayload = {
   name: string;
+  kpmeNumber: string;
   hospitalType: HospitalType;
   logoStorageId: string;
   address: string;
@@ -666,7 +669,9 @@ export function toRegisterHospitalStaff(member: StaffDraft): RegisterHospitalSta
     fullName: member.fullName.trim(),
   };
 
-  if (member.credentialNumber.trim()) row.registrationNumber = member.credentialNumber.trim();
+  if (member.credentialNumber.trim()) {
+    row.registrationNumber = member.credentialNumber.trim().toUpperCase();
+  }
   if (member.category === "doctor" && member.specialization.trim()) {
     row.specialty = member.specialization.trim();
   }
@@ -694,6 +699,7 @@ export function buildRegistrationPayload(
 
   return {
     name: details.name.trim(),
+    kpmeNumber: details.kpmeNumber.trim().toUpperCase(),
     hospitalType: details.hospitalType,
     logoStorageId: details.logoStorageId,
     address: details.address.trim(),

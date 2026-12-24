@@ -28,11 +28,18 @@ import {
 import { sendLifeLinkEmail } from "./lib/sendEmail";
 import { memberIdForUser, resolveAccountByIdentifier } from "./lib/memberIdentity";
 import {
+  assertMemberProfileCompleted,
+  isMemberAccountRole,
+  memberCompletionInfo,
+  validUpdatedMemberIdForUser,
+} from "./lib/memberCompletion";
+import {
   buildMemberId,
   isMemberIdShape,
   isValidMemberId,
   MEMBER_ID_COMBINATIONS,
   MEMBER_ID_UNIQUE_LENGTH,
+  parseMemberId,
 } from "../lib/memberId";
 import {
   findDistrict,
@@ -68,21 +75,25 @@ async function uniqueMemberId(
 ): Promise<string> {
   for (let attempt = 0; attempt < 128; attempt += 1) {
     const candidate = buildMemberId(stateCode, districtCode);
-    const [existingMember, existingLife, existingDonor] = await Promise.all([
+    const [existingMember, existingLegacy, existingLife, existingDonor] = await Promise.all([
       ctx.db
         .query("memberIds")
         .withIndex("by_member_id", (q) => q.eq("memberId", candidate))
-        .unique(),
+        .first(),
+      ctx.db
+        .query("memberIds")
+        .withIndex("by_legacy_id", (q) => q.eq("legacyId", candidate))
+        .first(),
       ctx.db
         .query("lifeLinkIds")
         .withIndex("by_life_link_id", (q) => q.eq("lifeLinkId", candidate))
-        .unique(),
+        .first(),
       ctx.db
         .query("donorProfiles")
         .withIndex("by_donor_id", (q) => q.eq("donorId", candidate))
         .first(),
     ]);
-    if (!existingMember && !existingLife && !existingDonor) return candidate;
+    if (!existingMember && !existingLegacy && !existingLife && !existingDonor) return candidate;
   }
   throw new Error("Could not generate a unique Member ID. Please try again.");
 }
@@ -298,6 +309,173 @@ export const myRegistrationState = query({
 });
 
 /* ------------------------------------------------------------------ *
+ * One-time legacy Member profile completion
+ * ------------------------------------------------------------------ */
+
+/** Whether the signed-in Member must complete the one-time location form. */
+export const memberCompletionStatus = query({
+  args: {},
+  handler: async (ctx) => {
+    const user = await requireUser(ctx);
+    return await memberCompletionInfo(ctx, user);
+  },
+});
+
+/**
+ * Saves State, District and PIN Code once, then generates the updated Member ID
+ * for an existing Member whose ID is still legacy. Convex mutations are
+ * serializable and the account always comes from the session, never from the
+ * client. Repeated or simultaneous calls return the same Member ID.
+ */
+export const completeLegacyMemberProfile = mutation({
+  args: {
+    state: v.string(),
+    district: v.string(),
+    pincode: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const user = await requireUser(ctx);
+    if (!isMemberAccountRole(roleOf(user))) {
+      throw new Error("This profile completion is only for Member accounts.");
+    }
+
+    // Collect instead of unique() so duplicate legacy rows cannot crash completion.
+    const existingMemberRows = await ctx.db
+      .query("memberIds")
+      .withIndex("by_user", (q) => q.eq("userId", user._id))
+      .collect();
+    const existingMemberRow = existingMemberRows[0] ?? null;
+    const life = (await ctx.db
+      .query("lifeLinkIds")
+      .withIndex("by_user", (q) => q.eq("userId", user._id))
+      .collect())[0] ?? null;
+    const donor = (await ctx.db
+      .query("donorProfiles")
+      .withIndex("by_user", (q) => q.eq("userId", user._id))
+      .collect())[0] ?? null;
+    const profile = (await ctx.db
+      .query("memberProfiles")
+      .withIndex("by_user", (q) => q.eq("userId", user._id))
+      .collect())[0] ?? null;
+    const legacyOldId = (() => {
+      if (existingMemberRow?.legacyId) return existingMemberRow.legacyId;
+      if (existingMemberRow && !isMemberIdShape(existingMemberRow.memberId)) {
+        return existingMemberRow.memberId;
+      }
+      if (life && !isMemberIdShape(life.lifeLinkId)) return life.lifeLinkId;
+      if (donor && !isMemberIdShape(donor.donorId)) return donor.donorId;
+      return undefined;
+    })();
+
+    // Idempotence: a valid updated Member ID is never regenerated or changed.
+    const existingValidId = await validUpdatedMemberIdForUser(ctx, user._id);
+    if (existingValidId) {
+      const parsed = parseMemberId(existingValidId)!;
+      const now = Date.now();
+      if (!existingMemberRow) {
+        // Link an already valid geographic ID to a memberIds row without
+        // generating a new identifier.
+        await ctx.db.insert("memberIds", {
+          userId: user._id,
+          memberId: existingValidId,
+          stateCode: parsed.stateCode,
+          districtCode: parsed.districtCode,
+          legacyId: legacyOldId,
+          roleAtCreation: roleOf(user),
+          createdAt: now,
+        });
+      }
+      if (user.legacyProfileCompleted !== true) {
+        await ctx.db.patch(user._id, {
+          legacyProfileCompleted: true,
+          legacyProfileCompletedAt: now,
+        });
+      }
+      return {
+        memberId: existingValidId,
+        stateCode: parsed.stateCode,
+        districtCode: parsed.districtCode,
+        completedAt: user.legacyProfileCompletedAt ?? now,
+        alreadyCompleted: true,
+      };
+    }
+
+    const geography = validateGeographySelection(args.state, args.district, args.pincode);
+    if (!geography.ok) throw new Error(geography.error);
+    const state = geography.state;
+    const district = geography.district;
+    const pincode = geography.pincode;
+    const now = Date.now();
+
+    // The collision checks and insert/patch run in one serializable Convex
+    // transaction, so two calls for the same account or two accounts can never
+    // receive the same Member ID.
+    const memberId = await uniqueMemberId(ctx, state.code, district.code);
+
+    if (existingMemberRow) {
+      // An old-format row is upgraded in place. Its stored legacyId (if any) is
+      // kept; otherwise the previous identifier is preserved as the legacyId.
+      await ctx.db.patch(existingMemberRow._id, {
+        memberId,
+        stateCode: state.code,
+        districtCode: district.code,
+        legacyId: existingMemberRow.legacyId ?? legacyOldId,
+      });
+    } else {
+      await ctx.db.insert("memberIds", {
+        userId: user._id,
+        memberId,
+        stateCode: state.code,
+        districtCode: district.code,
+        legacyId: legacyOldId,
+        roleAtCreation: roleOf(user),
+        createdAt: now,
+      });
+    }
+
+    // Save the location to the existing Member profile records. The legacy
+    // LifeLink ID, donor ID and every medical/history record stay untouched.
+    if (profile) {
+      await ctx.db.patch(profile._id, {
+        state: state.name,
+        district: district.name,
+        pincode,
+        updatedAt: now,
+      });
+    }
+    if (donor) {
+      await ctx.db.patch(donor._id, {
+        state: state.name,
+        district: district.name,
+        pincode,
+        updatedAt: now,
+      });
+    }
+    await ctx.db.patch(user._id, {
+      city: district.name,
+      legacyProfileCompleted: true,
+      legacyProfileCompletedAt: now,
+    });
+
+    await audit(ctx, {
+      actor: user,
+      action: "member.legacy_profile_completed",
+      entityType: "member",
+      entityId: memberId,
+      detail: `Legacy Member completed location (${state.name} / ${district.name} / ${pincode}). Member ID ${memberId} generated${legacyOldId ? `; previous ID ${legacyOldId} preserved` : ""}.`,
+    });
+
+    return {
+      memberId,
+      stateCode: state.code,
+      districtCode: district.code,
+      completedAt: now,
+      alreadyCompleted: false,
+    };
+  },
+});
+
+/* ------------------------------------------------------------------ *
  * Member Settings
  * ------------------------------------------------------------------ */
 
@@ -337,6 +515,7 @@ export const mySettings = query({
   args: {},
   handler: async (ctx) => {
     const user = await requireUser(ctx);
+    await assertMemberProfileCompleted(ctx, user);
     const profile = await ctx.db
       .query("memberProfiles")
       .withIndex("by_user", (q) => q.eq("userId", user._id))
@@ -395,6 +574,7 @@ export const updateMemberProfile = mutation({
   },
   handler: async (ctx, args) => {
     const user = await requireUser(ctx);
+    await assertMemberProfileCompleted(ctx, user);
     const profile = await ctx.db
       .query("memberProfiles")
       .withIndex("by_user", (q) => q.eq("userId", user._id))
@@ -790,7 +970,6 @@ async function regenerateMemberIdsImpl(
   let regenerated = 0;
   let already = 0;
   const skipped: Array<{ userId: string; reason: string }> = [];
-  const now = Date.now();
   for (const row of page.page) {
     scanned += 1;
     // Idempotence: a legacy ID that is itself a Member ID shape means this
@@ -800,8 +979,8 @@ async function regenerateMemberIdsImpl(
       continue;
     }
 
-    let stateCode = row.stateCode;
-    let districtCode = row.districtCode;
+    const stateCode = row.stateCode;
+    const districtCode = row.districtCode;
     const state = stateCode ? findState(stateCode) : null;
     const district =
       state && districtCode
@@ -1142,6 +1321,7 @@ export const myPrescriptions = query({
   args: {},
   handler: async (ctx) => {
     const user = await requireUser(ctx);
+    await assertMemberProfileCompleted(ctx, user);
     const donor = await ctx.db
       .query("donorProfiles")
       .withIndex("by_user", (q) => q.eq("userId", user._id))
@@ -1188,10 +1368,12 @@ export const myMemberGeography = query({
   args: {},
   handler: async (ctx) => {
     const user = await requireUser(ctx);
-    const row = await ctx.db
+    await assertMemberProfileCompleted(ctx, user);
+    const rows = await ctx.db
       .query("memberIds")
       .withIndex("by_user", (q) => q.eq("userId", user._id))
-      .unique();
+      .collect();
+    const row = rows.find((item) => isValidMemberId(item.memberId)) ?? rows[0] ?? null;
     if (!row) return null;
     const state = findState(row.stateCode) ?? null;
     const district = state ? findDistrict(state, row.districtCode) : null;

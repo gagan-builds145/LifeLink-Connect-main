@@ -32,6 +32,7 @@ const KIND_LABELS: Record<string, string> = {
   inventory: "Allocation & stock",
   camp: "Camps",
   system: "Account alerts",
+  promotion: "Offers & promotions",
 };
 
 export function NotificationsSection({ onNavigate }: { onNavigate: (section: SectionKey) => void }) {

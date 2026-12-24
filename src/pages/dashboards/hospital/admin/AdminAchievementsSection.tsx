@@ -20,7 +20,8 @@ import {
 } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
-import { AdminCard, istToday } from "./shared";
+import { AdminCard } from "./shared";
+import { istToday } from "./sharedUtils";
 
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];

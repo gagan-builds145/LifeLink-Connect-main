@@ -12,7 +12,8 @@ import { useMutation, useQuery } from "convex/react";
 import { Loader2, Save, UserPlus, Users } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { AdminCard, selectClass } from "./shared";
+import { AdminCard } from "./shared";
+import { selectClass } from "./sharedUtils";
 
 type StaffRow = NonNullable<FunctionReturnType<typeof api.doctors.hospitalDoctors>>[number];
 type EmployeeTypeRow = NonNullable<
@@ -76,12 +77,17 @@ function StaffCard({ staff, types }: { staff: StaffRow; types: EmployeeTypeRow[]
   const [typeKey, setTypeKey] = useState(
     staff.employeeTypeKey ?? (role === "other" ? "" : role),
   );
+  const needsRegistration = role === "doctor" || role === "nurse";
+  const [registrationNumber, setRegistrationNumber] = useState(
+    staff.registrationNumber ?? "",
+  );
 
   const save = async () => {
     setBusy(true);
     try {
       await updateStaff({
         doctorProfileId: staff._id,
+        ...(needsRegistration ? { registrationNumber: registrationNumber.trim() } : {}),
         phone: phone.trim(),
         dateOfBirth: dob.trim(),
         experienceYears: experience.trim() === "" ? undefined : Number(experience),
@@ -167,6 +173,14 @@ function StaffCard({ staff, types }: { staff: StaffRow; types: EmployeeTypeRow[]
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           <Badge variant="outline">{roleLabel}</Badge>
+          {needsRegistration && (
+            <Badge
+              variant={staff.verificationStatus === "approved" ? "secondary" : "outline"}
+              className="capitalize"
+            >
+              {staff.verificationStatus ?? "approved"}
+            </Badge>
+          )}
           <Badge variant="secondary" className="font-mono">
             {staff.doctorId}
           </Badge>
@@ -195,6 +209,19 @@ function StaffCard({ staff, types }: { staff: StaffRow; types: EmployeeTypeRow[]
       {open && (
         <div className="mt-3 space-y-3 border-t border-border pt-3">
           <div className="grid gap-3 sm:grid-cols-3">
+            {needsRegistration && (
+              <div className="space-y-1.5">
+                <Label htmlFor={`reg-${staff._id}`}>
+                  {role === "doctor" ? "MCR registration number" : "KSNC registration number"}
+                </Label>
+                <Input
+                  id={`reg-${staff._id}`}
+                  className="font-mono uppercase"
+                  value={registrationNumber}
+                  onChange={(event) => setRegistrationNumber(event.target.value.toUpperCase())}
+                />
+              </div>
+            )}
             <div className="space-y-1.5">
               <Label htmlFor={`phone-${staff._id}`}>Phone number</Label>
               <Input
@@ -311,6 +338,7 @@ export function AdminStaffSection() {
   const [donorId, setDonorId] = useState("");
   const [staffRole, setStaffRole] = useState<StaffRole>("doctor");
   const [customKey, setCustomKey] = useState("");
+  const [registrationNumber, setRegistrationNumber] = useState("");
   const [busy, setBusy] = useState(false);
 
   const typeList = types ?? [];
@@ -327,12 +355,22 @@ export function AdminStaffSection() {
       toast.error("Choose a custom employee type. Create one in Salary & payroll first.");
       return;
     }
+    const needsRegistration = staffRole === "doctor" || staffRole === "nurse";
+    if (needsRegistration && !registrationNumber.trim()) {
+      toast.error(
+        staffRole === "doctor"
+          ? "Enter the doctor's MCR registration number."
+          : "Enter the nurse's KSNC registration number.",
+      );
+      return;
+    }
     setBusy(true);
     try {
       const result = await addDoctor({
         email: email.trim(),
         donorId: donorId.trim(),
         staffRole,
+        ...(needsRegistration ? { registrationNumber: registrationNumber.trim() } : {}),
         employeeTypeKey: staffRole === "other" ? customKey : staffRole,
       });
       toast.success(
@@ -340,14 +378,14 @@ export function AdminStaffSection() {
           ? `${label} ID ${result.doctorId} is already at this hospital`
           : `${label} added with ID ${result.doctorId}`,
         {
-          description:
-            staffRole === "doctor"
-              ? "The doctor can now open the Doctor workspace and switch between hospitals."
-              : `${label} can open Staff duty to see medicine tasks from doctors.`,
+          description: needsRegistration
+            ? "Pending LifeLink administrator verification of the registration number."
+            : `${label} can open Staff duty to see medicine tasks from doctors.`,
         },
       );
       setEmail("");
       setDonorId("");
+      setRegistrationNumber("");
     } catch (error) {
       toast.error("Could not add the staff member", { description: friendlyError(error) });
     } finally {
@@ -406,6 +444,23 @@ export function AdminStaffSection() {
             </div>
           )}
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            {(staffRole === "doctor" || staffRole === "nurse") && (
+              <div className="space-y-1.5 sm:col-span-2">
+                <Label htmlFor="staff-registration">
+                  {staffRole === "doctor" ? "MCR registration number" : "KSNC registration number"}
+                </Label>
+                <Input
+                  id="staff-registration"
+                  className="font-mono uppercase"
+                  placeholder={staffRole === "doctor" ? "e.g. MCR-KA-44821" : "e.g. KSNC-77120"}
+                  value={registrationNumber}
+                  onChange={(event) => setRegistrationNumber(event.target.value.toUpperCase())}
+                />
+                <p className="text-[10px] text-muted-foreground">
+                  Required. A LifeLink administrator verifies it before the workspace is enabled.
+                </p>
+              </div>
+            )}
             <div className="space-y-1.5">
               <Label htmlFor="staff-email">{label}&apos;s email</Label>
               <Input
@@ -431,7 +486,12 @@ export function AdminStaffSection() {
             type="submit"
             size="sm"
             className="mt-3 gap-1.5"
-            disabled={busy || !email.trim() || !donorId.trim()}
+            disabled={
+              busy ||
+              !email.trim() ||
+              !donorId.trim() ||
+              ((staffRole === "doctor" || staffRole === "nurse") && !registrationNumber.trim())
+            }
           >
             {busy ? <Loader2 className="size-3.5 animate-spin" /> : <UserPlus className="size-3.5" />}
             Add {label.toLowerCase()} and create ID

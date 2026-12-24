@@ -15,7 +15,7 @@ import { useMutation, useQuery } from "convex/react";
 import { CalendarHeart, Loader2, Plus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { CampDialog, CampRegistrationsDialog } from "./dialogs";
+import { CampDialog, CampRegistrationsDialog, EditCampLocationDialog } from "./dialogs";
 
 export function CampsSection() {
   const camps = useQuery(api.camps.listForOrg, {});
@@ -23,6 +23,14 @@ export function CampsSection() {
 
   const [campOpen, setCampOpen] = useState(false);
   const [campRegs, setCampRegs] = useState<{ _id: Id<"bloodCamps">; title: string } | null>(null);
+  const [campLocation, setCampLocation] = useState<{
+    _id: Id<"bloodCamps">;
+    title: string;
+    city: string;
+    pincode: string | null;
+    latitude: number | null;
+    longitude: number | null;
+  } | null>(null);
 
   return (
     <div className="mt-4 space-y-4">
@@ -66,6 +74,8 @@ export function CampsSection() {
                   </div>
                   <p className="mt-0.5 text-[10.5px] text-muted-foreground">
                     {camp.venue}, {camp.city}
+                    {camp.pincode ? ` · PIN ${camp.pincode}` : ""}
+                    {camp.latitude != null && camp.longitude != null ? " · Map location set" : ""}
                   </p>
                 </div>
                 <span className="rounded-full border border-border bg-muted/50 px-2 py-0.5 text-[9px] font-bold uppercase text-muted-foreground">
@@ -105,6 +115,23 @@ export function CampsSection() {
                 >
                   Registrations
                 </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-8 text-[10.5px]"
+                  onClick={() =>
+                    setCampLocation({
+                      _id: camp._id,
+                      title: camp.title,
+                      city: camp.city,
+                      pincode: camp.pincode ?? null,
+                      latitude: camp.latitude ?? null,
+                      longitude: camp.longitude ?? null,
+                    })
+                  }
+                >
+                  Edit location
+                </Button>
                 <Select
                   value={camp.status}
                   onValueChange={async (v) => {
@@ -136,6 +163,13 @@ export function CampsSection() {
       )}
 
       <CampDialog open={campOpen} onOpenChange={setCampOpen} />
+      {campLocation && (
+        <EditCampLocationDialog
+          key={campLocation._id}
+          camp={campLocation}
+          onClose={() => setCampLocation(null)}
+        />
+      )}
       <CampRegistrationsDialog camp={campRegs} onClose={() => setCampRegs(null)} />
     </div>
   );

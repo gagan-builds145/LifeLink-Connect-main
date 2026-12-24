@@ -9,44 +9,17 @@ import {
 } from "@/components/payroll/PayrollStates";
 import {
   PAYROLL_PERMISSIONS,
-  type OrganisationRole,
   type PayrollPermission,
 } from "@/lib/payrollFoundation";
 import { friendlyError } from "@/lib/utils";
 import { useMutation, useQuery } from "convex/react";
 import { Loader2 } from "lucide-react";
-import {
-  createContext,
-  useContext,
-  useState,
-  type ReactNode,
-} from "react";
+import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
-
-export type PayrollOrganisationContext = {
-  organizationId: Id<"organizations">;
-  organizationName: string;
-  organizationCode: string;
-  organizationType: string;
-  membershipId: Id<"organizationMembers">;
-  role: OrganisationRole;
-  roleLabel: string;
-  permissions: PayrollPermission[];
-  countryCode: string;
-  jurisdiction: string;
-  currency: string;
-  moneyScale: number;
-};
-
-const PayrollAccessContext = createContext<PayrollOrganisationContext | null>(null);
-
-export function usePayrollAccess(): PayrollOrganisationContext {
-  const value = useContext(PayrollAccessContext);
-  if (!value) {
-    throw new Error("usePayrollAccess must be used inside RequireOrgPermission.");
-  }
-  return value;
-}
+import {
+  PayrollAccessContext,
+  type PayrollOrganisationContext,
+} from "@/components/payroll/payrollAccess";
 
 /**
  * Frontend route guard for payroll. It mirrors the backend guard for UX, but

@@ -23,6 +23,7 @@ import {
   ExternalLink,
   HeartHandshake,
   Loader2,
+  Megaphone,
   PackageCheck,
   ShieldCheck,
   Siren,
@@ -38,6 +39,7 @@ const KIND_ICONS: Record<string, LucideIcon> = {
   camp: CalendarHeart,
   ambulance: Siren,
   system: ShieldCheck,
+  promotion: Megaphone,
 };
 
 /**

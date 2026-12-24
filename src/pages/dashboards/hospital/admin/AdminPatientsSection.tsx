@@ -9,7 +9,8 @@ import { useMutation, useQuery } from "convex/react";
 import { FileText, FolderOpen, Loader2, Upload } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
-import { AdminCard, selectClass } from "./shared";
+import { AdminCard } from "./shared";
+import { selectClass } from "./sharedUtils";
 
 type AdmissionRow = NonNullable<
   FunctionReturnType<typeof api.hospitalOps.listAdmissions>

@@ -39,6 +39,28 @@ crons.interval(
   internal.notificationsQueue.dispatchPending,
 );
 
+// Web Push delivery: VAPID-signed sends, retries and expired endpoint cleanup.
+crons.interval(
+  "web push outbox dispatch",
+  { seconds: 60 },
+  internal.pushSend.dispatchPending,
+);
+
+// One random ad notification per active account each hour.
+crons.interval(
+  "hourly ad notifications",
+  { hours: 1 },
+  internal.adNotifications.sendHourlyAdNotifications,
+  {},
+);
+
+// Retention: 30-day delivery log and 90-day inactive device cleanup.
+crons.daily(
+  "web push data retention cleanup",
+  { hourUTC: 2, minuteUTC: 45 },
+  internal.push.cleanupPushData,
+);
+
 // Fallback synchronisation for integrations marked periodic (mock adapters
 // only; live sync requires an operator-triggered credentialed action).
 crons.interval(

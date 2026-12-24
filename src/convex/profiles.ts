@@ -41,6 +41,7 @@ import {
   staffAppRole,
   STAFF_ID_CODES,
   STAFF_ROLE_LABELS,
+  staffRoleOf,
   type StaffRole,
 } from "./lib/staff";
 import type { BedKey } from "../lib/hospitalBeds";
@@ -60,6 +61,12 @@ import { isValidMapCoordinate } from "../lib/organizationMap";
 import { ensureDepartmentDashboards } from "./lib/hospitalDepartments";
 import { defaultPermissionsForRole } from "../lib/payrollFoundation";
 import { isValidMemberId } from "../lib/memberId";
+import {
+  normalizeCertificateNumber,
+  requiresStaffRegistration,
+  validateKpmeNumber,
+  validateStaffRegistrationNumber,
+} from "../lib/verification";
 
 const orgTypeArg = v.union(
   v.literal("red_cross"),
@@ -112,10 +119,13 @@ export const me = query({
       .query("lifeLinkIds")
       .withIndex("by_user", (q) => q.eq("userId", user._id))
       .unique();
-    const memberIdRow = await ctx.db
+    const memberIdRows = await ctx.db
       .query("memberIds")
       .withIndex("by_user", (q) => q.eq("userId", user._id))
-      .unique();
+      .collect();
+    // Duplicate legacy rows are tolerated; a valid current ID is preferred.
+    const memberIdRow =
+      memberIdRows.find((row) => isValidMemberId(row.memberId)) ?? memberIdRows[0] ?? null;
     const memberProfile = await ctx.db
       .query("memberProfiles")
       .withIndex("by_user", (q) => q.eq("userId", user._id))
@@ -124,9 +134,13 @@ export const me = query({
       ? await ctx.storage.getUrl(user.avatarStorageId)
       : null;
     const effectiveMemberId =
-      memberIdRow?.memberId ??
+      (memberIdRow && isValidMemberId(memberIdRow.memberId)
+        ? memberIdRow.memberId.trim().toUpperCase()
+        : null) ??
       (idEntry && isValidMemberId(idEntry.lifeLinkId) ? idEntry.lifeLinkId : null) ??
-      (donor && isValidMemberId(donor.donorId) ? donor.donorId : null);
+      (donor && isValidMemberId(donor.donorId) ? donor.donorId : null) ??
+      memberIdRow?.memberId ??
+      null;
     return {
       user: {
         _id: user._id,
@@ -514,6 +528,7 @@ export const registerOrganization = mutation({
 export const registerHospital = mutation({
   args: {
     name: v.string(),
+    kpmeNumber: v.string(),
     hospitalType: hospitalTypeValidator,
     logoStorageId: v.id("_storage"),
     address: v.string(),
@@ -543,6 +558,20 @@ export const registerHospital = mutation({
     }
     if (["community", "donor", "requestor"].includes(roleOf(user))) {
       throw new Error("This account already has a personal profile.");
+    }
+
+    const kpme = validateKpmeNumber(args.kpmeNumber);
+    if (!kpme.ok) throw new Error(kpme.error);
+
+    const existingHospitals = await ctx.db.query("organizations").collect();
+    if (
+      existingHospitals.some(
+        (org) =>
+          org.type === "hospital" &&
+          normalizeCertificateNumber(org.kpmeNumber) === kpme.normalized,
+      )
+    ) {
+      throw new Error("A hospital is already registered with this KPME certificate number.");
     }
 
     const name = requireText(args.name, "Hospital name", 3, 160);
@@ -595,6 +624,7 @@ export const registerHospital = mutation({
     }> = [];
     const seenUsers = new Set<string>();
     const staffPerCategory: Record<string, number> = {};
+    const existingStaffRows = await ctx.db.query("doctorProfiles").collect();
     for (const row of staffCheck.rows) {
       staffPerCategory[row.staffRole] = (staffPerCategory[row.staffRole] ?? 0) + 1;
       const label = `${getStaffCategory(row.staffRole).singular} row ${staffPerCategory[row.staffRole]}`;
@@ -614,6 +644,25 @@ export const registerHospital = mutation({
         throw new Error(`${label}: This account is already added as staff.`);
       }
       seenUsers.add(staffUser._id);
+      if (requiresStaffRegistration(row.staffRole)) {
+        const credential = validateStaffRegistrationNumber(
+          row.staffRole,
+          row.registrationNumber,
+        );
+        if (!credential.ok) throw new Error(`${label}: ${credential.error}`);
+        const duplicate = existingStaffRows.find(
+          (existingRow) =>
+            staffRoleOf(existingRow) === row.staffRole &&
+            existingRow.userId !== staffUser._id &&
+            normalizeCertificateNumber(existingRow.registrationNumber) === credential.normalized,
+        );
+        if (duplicate) {
+          const code = row.staffRole === "doctor" ? "MCR" : "KSNC";
+          throw new Error(
+            `${label}: This ${code} registration number is already registered to another ${row.staffRole}.`,
+          );
+        }
+      }
       if (row.photoStorageId) {
         await verifyImageUpload(ctx, row.photoStorageId as Id<"_storage">);
       }
@@ -651,9 +700,8 @@ export const registerHospital = mutation({
       city,
       latitude: maps.latitude,
       longitude: maps.longitude,
-      status: "verified",
-      verifiedAt: now,
-      verifiedBy: "Email-verified self-service registration",
+      status: "pending",
+      kpmeNumber: kpme.value,
       createdByUserId: user._id,
       photoStorageId: args.logoStorageId,
       hospitalType: args.hospitalType,
@@ -703,8 +751,8 @@ export const registerHospital = mutation({
 
     await ctx.db.insert("notifications", {
       userId: user._id,
-      title: "Hospital registered and verified",
-      body: `${name} (${orgId}) is now linked to your account. Your LifeLink ID is ${lifeLinkId}.${staffPlans.length > 0 ? ` ${staffPlans.length} staff member${staffPlans.length === 1 ? "" : "s"} added with separate staff roles.` : ""}`,
+      title: "Hospital registration submitted for verification",
+      body: `${name} (${orgId}) is saved and pending LifeLink administrator verification. Your LifeLink ID is ${lifeLinkId}.${staffPlans.length > 0 ? ` ${staffPlans.length} staff member${staffPlans.length === 1 ? "" : "s"} submitted for the required verification.` : ""}`,
       kind: "system",
       read: false,
       createdAt: now,
@@ -715,7 +763,7 @@ export const registerHospital = mutation({
       action: "organization.registered",
       entityType: "organization",
       entityId: orgId,
-      detail: `${name} registered as hospital in ${city} with ${bedCheck.rows.length} bed type${bedCheck.rows.length === 1 ? "" : "s"} and ${staffPlans.length} staff member${staffPlans.length === 1 ? "" : "s"}; LifeLink ID ${lifeLinkId}.`,
+      detail: `${name} registered as hospital in ${city} with KPME ${kpme.value}, ${bedCheck.rows.length} bed type${bedCheck.rows.length === 1 ? "" : "s"} and ${staffPlans.length} staff member${staffPlans.length === 1 ? "" : "s"}; pending administrator verification. LifeLink ID ${lifeLinkId}.`,
       organizationId,
     });
 
@@ -743,7 +791,10 @@ export const registerHospital = mutation({
         photoStorageId: row.photoStorageId as Id<"_storage"> | undefined,
         qualification: row.qualification,
         specialty: row.specialty,
-        registrationNumber: row.registrationNumber,
+        registrationNumber: row.registrationNumber
+          ? row.registrationNumber.trim().toUpperCase()
+          : undefined,
+        verificationStatus: requiresStaffRegistration(staffRole) ? "pending" : undefined,
         experienceYears: row.experienceYears,
         department: row.department,
         consultationTimings: row.consultationTimings,
@@ -763,7 +814,10 @@ export const registerHospital = mutation({
       });
 
       const appRole = staffAppRole(staffRole);
-      if (appRole) {
+      // Doctors and nurses stay in Pending status until an administrator
+      // approves their council registration. Their workspace role is granted
+      // only by the approval mutation; other staff roles keep working as before.
+      if (appRole && !requiresStaffRegistration(staffRole)) {
         const nextRoles = Array.from(
           new Set([
             ...rolesOf(plan.staffUser).filter((role) => role !== "user"),
@@ -778,24 +832,30 @@ export const registerHospital = mutation({
         });
       }
 
+      let noticeTitle: string;
+      let noticeBody: string;
+      let noticeLink: string | undefined;
+      if (requiresStaffRegistration(staffRole)) {
+        noticeTitle = `Your ${labelLower} application at ${name} is pending verification`;
+        noticeBody = `Your ${labelLower} ID is ${doctorId}. A LifeLink administrator must approve your ${staffRole === "doctor" ? "MCR" : "KSNC"} registration before you can open your workspace.`;
+        noticeLink = undefined;
+      } else {
+        noticeTitle = `You are now listed as a ${labelLower} at ${name}`;
+        noticeBody = `Your ${labelLower} ID is ${doctorId}. You can switch to your staff workspace from your account.`;
+        noticeLink = "/staff/dashboard";
+      }
       await notifyUser(ctx, plan.staffUser._id, {
-        title:
-          staffRole === "doctor"
-            ? `You are now a doctor at ${name}`
-            : `You are now listed as a ${labelLower} at ${name}`,
-        body:
-          staffRole === "doctor"
-            ? `Your doctor ID is ${doctorId}. Open the Doctor workspace to switch hospitals when you work elsewhere.`
-            : `Your ${labelLower} ID is ${doctorId}. You can switch to your staff workspace from your account.`,
+        title: noticeTitle,
+        body: noticeBody,
         kind: "system",
-        link: staffRole === "doctor" ? "/doctor/dashboard" : "/staff/dashboard",
+        link: noticeLink,
       });
       await audit(ctx, {
         actor: { ...user, role: "hospital" },
         action: staffRole === "doctor" ? "doctor.added" : "staff.added",
         entityType: "doctorProfile",
         entityId: doctorId,
-        detail: `${row.fullName} added as a ${labelLower} with member ID ${plan.staffMemberId} during hospital registration.`,
+        detail: `${row.fullName} added as a ${labelLower} with member ID ${plan.staffMemberId} during hospital registration${requiresStaffRegistration(staffRole) ? `; verification pending for registration ${row.registrationNumber}` : ""}.`,
         organizationId,
       });
     }

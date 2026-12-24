@@ -41,7 +41,6 @@ import { useState } from "react";
 import {
   AdminLink,
   BarChart,
-  CHART_COLORS,
   CommandPanel,
   DonutChart,
   EmptyState,
@@ -54,8 +53,8 @@ import {
   Segmented,
   StatTile,
   UnavailableNote,
-  selectClass,
 } from "./CommandUi";
+import { CHART_COLORS, selectClass } from "./commandTokens";
 
 export type OverviewData = NonNullable<FunctionReturnType<typeof api.hospitalOps.adminOverview>>;
 export type StaffRow = NonNullable<FunctionReturnType<typeof api.doctors.hospitalDoctors>>[number];
@@ -190,7 +189,6 @@ function Td({
 export function BedsDetail({
   overview,
   hasRecordedBeds,
-  nowMs,
   onBack,
 }: {
   overview: OverviewData;
@@ -915,7 +913,7 @@ export function PatientActivityDetail({
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<"newest" | "oldest" | "name" | "room">("newest");
   const [trendMode, setTrendMode] = useState<TrendMode>("month");
-  const [appointmentDate, setAppointmentDate] = useState(istToday(nowMs));
+  const [appointmentDate] = useState(istToday(nowMs));
 
   const metrics = buildPatientMetrics(admissions, range, nowMs);
   const todayAppointments = flattenBoardAppointments(todayBoard);

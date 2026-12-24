@@ -6,6 +6,11 @@ Everything below is the complete reference for a local Windows 11 setup.
 
 > Never put server secrets in a `VITE_*` variable. Vite inlines those values into
 > the browser bundle. Server secrets belong on the Convex deployment.
+>
+> Never store the VAPID private key in `.env.local`, `.env.production`,
+> `.env.example` or any other project file. The owner generates a key pair and
+> sets `VAPID_PRIVATE_KEY` only in the Convex deployment environment variables.
+> See `docs/push-notifications.md`.
 
 ## Browser build-time variables (`.env.local`)
 
@@ -15,6 +20,7 @@ Everything below is the complete reference for a local Windows 11 setup.
 | `VITE_LIFELINK_CONTACT_EMAIL` | Optional | `hello@example.org` | Public contact address on the homepage |
 | `VITE_LIFELINK_CONTACT_PHONE` | Optional | `+91 20 0000 0000` | Public contact phone on the homepage |
 | `VITE_AUTH_BG_VIDEO_URL` | Optional | `/media/auth-bg.mp4` | Override the bundled auth background video |
+| `VITE_VAPID_PUBLIC_KEY` | Optional for Web Push | public key | Public VAPID key from the owner-generated pair (`bunx web-push generate-vapid-keys`). Optional; without it the browser reads `VAPID_PUBLIC_KEY` from Convex. The private key must never be stored in any project file or a `VITE_*` variable. See `docs/push-notifications.md`. |
 
 ## Convex deployment variables (`bunx convex env set ...`)
 
@@ -33,6 +39,7 @@ Everything below is the complete reference for a local Windows 11 setup.
 | `ML_SERVICE_TOKEN` | For ML features | long random secret | Bearer token shared with the Python process; never a `VITE_*` value |
 | `RESEND_API_KEY` / `RESEND_FROM_EMAIL` | Yes (sign-in) | provider values | Server-only Resend credentials. Sends the 6-digit sign-in codes and notification email. Without them sign-in fails closed |
 | `TWILIO_ACCOUNT_SID` / `TWILIO_AUTH_TOKEN` / `TWILIO_FROM_NUMBER` | For SMS | provider values | Server-only Twilio credentials |
+| `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT` | For Web Push | owner-generated key pair / `mailto:...` | Server-side VAPID configuration for `pushSend`. `VAPID_PRIVATE_KEY` must be set only here; never save it in a project file. The browser uses `VITE_VAPID_PUBLIC_KEY` when set, otherwise `getPublicKey`. See `docs/push-notifications.md`. |
 
 ## Malware scanner process variables
 

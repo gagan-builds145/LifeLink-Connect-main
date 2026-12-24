@@ -1,4 +1,5 @@
 import { INDIA_GEOGRAPHY, type GeographyDistrict, type GeographyState } from "../data/indiaGeography";
+import { CITY_COORDS, cityCoords } from "./blood";
 
 export type { GeographyDistrict, GeographyState };
 
@@ -186,4 +187,82 @@ export function geographyForCity(city: string | null | undefined): {
   const district = findDistrict(state, mapped.district);
   if (!district) return null;
   return { state, district };
+}
+
+let pincodeIndex: Map<string, { state: GeographyState; district: GeographyDistrict }> | null = null;
+
+function pincodeLookup() {
+  if (pincodeIndex) return pincodeIndex;
+  const index = new Map<string, { state: GeographyState; district: GeographyDistrict }>();
+  for (const state of INDIA_STATES) {
+    for (const district of state.districts) {
+      for (const pin of district.pincodes) {
+        if (!index.has(pin)) index.set(pin, { state, district });
+      }
+    }
+  }
+  pincodeIndex = index;
+  return index;
+}
+
+export function districtForPincode(pincode: string | null | undefined) {
+  const pin = (pincode ?? "").trim();
+  if (!/^[1-9]\d{5}$/.test(pin)) return null;
+  return pincodeLookup().get(pin) ?? null;
+}
+
+export type PincodeLocation = {
+  pincode: string;
+  stateName: string;
+  districtName: string;
+  cityName: string | null;
+  coords: { lat: number; lng: number } | null;
+};
+
+/** Resolves an entered PIN code to a city and map point where one is known. */
+export function locationForPincode(pincode: string | null | undefined): PincodeLocation | null {
+  const pin = (pincode ?? "").trim();
+  const found = districtForPincode(pin);
+  if (!found) return null;
+  const stateCities = Object.keys(CITY_GEOGRAPHY).filter(
+    (city) => normalize(CITY_GEOGRAPHY[city].state) === normalize(found.state.name),
+  );
+  const exactCity = stateCities.find((city) => {
+    const mapped = findDistrict(found.state, CITY_GEOGRAPHY[city].district);
+    return mapped != null && (mapped.code === found.district.code || mapped.pincodes.includes(pin));
+  });
+  // States with one served city (for example Delhi) use that city as the point.
+  const cityName = exactCity ?? (stateCities.length === 1 ? stateCities[0] : null);
+  return {
+    pincode: pin,
+    stateName: found.state.name,
+    districtName: found.district.name,
+    cityName,
+    coords: cityName ? CITY_COORDS[cityName] ?? null : null,
+  };
+}
+
+/**
+ * Point used to measure a donation camp's distance from a Member.
+ * Order: camp map coordinates, then PIN Code coordinates, then city centre.
+ */
+export function campCoordinates(camp: {
+  latitude?: number | null;
+  longitude?: number | null;
+  pincode?: string | null;
+  city?: string | null;
+}): { lat: number; lng: number } | null {
+  if (
+    typeof camp.latitude === "number" &&
+    Number.isFinite(camp.latitude) &&
+    typeof camp.longitude === "number" &&
+    Number.isFinite(camp.longitude)
+  ) {
+    return { lat: camp.latitude, lng: camp.longitude };
+  }
+  if (camp.pincode) {
+    const pinLocation = locationForPincode(camp.pincode);
+    if (pinLocation?.coords) return pinLocation.coords;
+  }
+  return cityCoords(camp.city);
 }

@@ -22,6 +22,12 @@ import {
 import { staffRoleValidator } from "./validators";
 import { resolveAccountByIdentifier } from "./lib/memberIdentity";
 import { getDonorProfile } from "./lib/helpers";
+import {
+  effectiveVerificationStatus,
+  normalizeCertificateNumber,
+  requiresStaffRegistration,
+  validateStaffRegistrationNumber,
+} from "../lib/verification";
 
 /**
  * Doctor role.
@@ -46,6 +52,8 @@ export const addDoctor = mutation({
     staffRole: v.optional(staffRoleValidator),
     /** Employee type key for salary rules (built-in role key or custom type). */
     employeeTypeKey: v.optional(v.string()),
+    /** MCR (doctor) or KSNC (nurse) registration number. Required for both roles. */
+    registrationNumber: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     // Only an unlocked hospital admin can create doctor and staff IDs.
@@ -53,6 +61,12 @@ export const addDoctor = mutation({
     const email = normalizeEmail(args.email);
     const donorId = requireText(args.donorId, "Member ID", 4, 40).toUpperCase();
     const staffRole: StaffRole = normalizeStaffRole(args.staffRole ?? "doctor");
+    const needsRegistration = requiresStaffRegistration(staffRole);
+    const credential = needsRegistration
+      ? validateStaffRegistrationNumber(staffRole, args.registrationNumber)
+      : null;
+    if (credential && !credential.ok) throw new Error(credential.error);
+    const registration = credential && credential.ok ? credential : null;
 
     const requestedTypeKey = (args.employeeTypeKey ?? "").trim();
     const employeeTypeKey: string | undefined = requestedTypeKey || staffRole;
@@ -115,6 +129,22 @@ export const addDoctor = mutation({
       .query("doctorProfiles")
       .withIndex("by_hospital", (q) => q.eq("hospitalOrgId", org._id))
       .collect();
+    if (registration) {
+      const allProfiles = await ctx.db.query("doctorProfiles").collect();
+      const duplicate = allProfiles.find(
+        (row) =>
+          staffRoleOf(row) === staffRole &&
+          row.userId !== doctorUser._id &&
+          normalizeCertificateNumber(row.registrationNumber) === registration.normalized,
+      );
+      if (duplicate) {
+        const code = staffRole === "doctor" ? "MCR" : "KSNC";
+        throw new Error(
+          `This ${code} registration number is already registered to another ${staffRole === "doctor" ? "doctor" : "nurse"}.`,
+        );
+      }
+    }
+
     const samePerson = existing.filter((row) => row.userId === doctorUser._id);
     const already = samePerson.find((row) => staffRoleOf(row) === staffRole);
     if (already) return { doctorId: already.doctorId, alreadyAdded: true };
@@ -151,6 +181,8 @@ export const addDoctor = mutation({
       employeeTypeKey,
       fullName,
       email,
+      registrationNumber: registration?.value,
+      verificationStatus: needsRegistration ? "pending" : undefined,
       active: !knownProfiles.some((row) => row.active),
       createdAt: Date.now(),
     });
@@ -159,7 +191,9 @@ export const addDoctor = mutation({
     // the Doctor workspace (and with it, prescribing); other staff land in the
     // staff workspace and never get clinical access.
     const appRole = staffAppRole(staffRole);
-    if (appRole) {
+    // Pending doctors and nurses get their workspace role only after an
+    // administrator approves their council registration number.
+    if (appRole && !needsRegistration) {
       const roles = rolesOf(doctorUser).filter((role) => role !== "user");
       if (!roles.includes(appRole)) roles.push(appRole);
       const placeholder = !doctorUser.role || doctorUser.role === "user" || doctorUser.role === "member";
@@ -169,24 +203,30 @@ export const addDoctor = mutation({
       });
     }
 
+    let noticeTitle: string;
+    let noticeBody: string;
+    let noticeLink: string | undefined;
+    if (needsRegistration) {
+      noticeTitle = `Your ${labelLower} application at ${org.name} is pending verification`;
+      noticeBody = `Your ${labelLower} ID is ${doctorId}. A LifeLink administrator must approve your ${staffRole === "doctor" ? "MCR" : "KSNC"} registration before you can open your workspace.`;
+      noticeLink = undefined;
+    } else {
+      noticeTitle = `You are now listed as a ${labelLower} at ${org.name}`;
+      noticeBody = `Your ${labelLower} ID is ${doctorId}. You can switch to your staff workspace from your account.`;
+      noticeLink = "/staff/dashboard";
+    }
     await notifyUser(ctx, doctorUser._id, {
-      title:
-        staffRole === "doctor"
-          ? `You are now a doctor at ${org.name}`
-          : `You are now listed as a ${labelLower} at ${org.name}`,
-      body:
-        staffRole === "doctor"
-          ? `Your doctor ID is ${doctorId}. Open the Doctor workspace to switch hospitals when you work elsewhere.`
-          : `Your ${labelLower} ID is ${doctorId}. You can switch to your staff workspace from your account.`,
+      title: noticeTitle,
+      body: noticeBody,
       kind: "system",
-      link: staffRole === "doctor" ? "/doctor/dashboard" : "/staff/dashboard",
+      link: noticeLink,
     });
     await audit(ctx, {
       actor: user,
       action: staffRole === "doctor" ? "doctor.added" : "staff.added",
       entityType: "doctorProfile",
       entityId: doctorId,
-      detail: `${fullName} added as a ${labelLower} with member ID ${storedDonorId}.`,
+      detail: `${fullName} added as a ${labelLower} with member ID ${storedDonorId}${registration ? ` and registration ${registration.value}; verification pending` : ""}.`,
       organizationId: org._id,
     });
     return { doctorId, alreadyAdded: false };
@@ -225,6 +265,8 @@ export const hospitalDoctors = query({
         publicVisible: row.publicVisible !== false,
         qualification: row.qualification ?? null,
         registrationNumber: row.registrationNumber ?? null,
+        verificationStatus: effectiveVerificationStatus(row),
+        rejectionReason: row.rejectionReason ?? null,
         department: row.department ?? null,
         consultationTimings: row.consultationTimings ?? null,
         shiftTimings: row.shiftTimings ?? null,
@@ -337,7 +379,12 @@ export const publicHospitalProfile = query({
         .query("doctorProfiles")
         .withIndex("by_hospital", (q) => q.eq("hospitalOrgId", org._id))
         .collect()
-    ).filter((row) => staffRoleOf(row) === "doctor" && row.publicVisible !== false);
+    ).filter(
+      (row) =>
+        staffRoleOf(row) === "doctor" &&
+        row.publicVisible !== false &&
+        effectiveVerificationStatus(row) === "approved",
+    );
     const doctors = [];
     for (const row of rows.sort((a, b) => a.fullName.localeCompare(b.fullName))) {
       const account = await ctx.db.get(row.userId);
@@ -456,7 +503,12 @@ export const recommendCare = query({
           .query("doctorProfiles")
           .withIndex("by_hospital", (q) => q.eq("hospitalOrgId", org._id))
           .collect()
-      ).filter((row) => staffRoleOf(row) === "doctor" && row.publicVisible !== false);
+      ).filter(
+        (row) =>
+          staffRoleOf(row) === "doctor" &&
+          row.publicVisible !== false &&
+          effectiveVerificationStatus(row) === "approved",
+      );
       const deptText = (org.departments ?? []).join(" ");
       const nameHits = hits(org.name + " " + org.city + " " + (org.area ?? ""));
       const departmentHits = hits(deptText);
@@ -519,7 +571,10 @@ export const myDoctors = query({
         .query("doctorProfiles")
         .withIndex("by_user", (q) => q.eq("userId", user._id))
         .collect()
-    ).filter((row) => staffRoleOf(row) === "doctor");
+    ).filter(
+      (row) =>
+        staffRoleOf(row) === "doctor" && effectiveVerificationStatus(row) === "approved",
+    );
     const sorted = rows.sort(
       (a, b) => b.createdAt - a.createdAt || a.doctorId.localeCompare(b.doctorId),
     );
@@ -545,6 +600,9 @@ export const switchHospital = mutation({
     const target = await ctx.db.get(args.doctorProfileId);
     if (!target || target.userId !== user._id) {
       throw new Error("That doctor profile is not on this account.");
+    }
+    if (effectiveVerificationStatus(target) !== "approved") {
+      throw new Error("This doctor profile is awaiting administrator verification.");
     }
     const rows = await ctx.db
       .query("doctorProfiles")

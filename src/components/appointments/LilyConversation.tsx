@@ -9,7 +9,7 @@ import {
   type TrendValue,
 } from "@/lib/appointmentDiscovery";
 import { cn } from "@/lib/utils";
-import { useQuery } from "convex/react";
+import { useAction, useQuery } from "convex/react";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -17,7 +17,10 @@ import {
   Check,
   ChevronRight,
   ClipboardList,
+  Globe,
   Loader2,
+  LocateFixed,
+  MapPin,
   MessageCircleHeart,
   PhoneCall,
   Plus,
@@ -108,6 +111,13 @@ export function LilyConversation({
   const [customSymptoms, setCustomSymptoms] = useState<string[]>([]);
   const [customInput, setCustomInput] = useState("");
   const [chatInput, setChatInput] = useState("");
+  const [location, setLocation] = useState("");
+  const [externalBusy, setExternalBusy] = useState(false);
+  const [externalResults, setExternalResults] = useState<
+    Array<{ name: string; address: string | null; distanceKm: number | null; phone: string | null; website: string | null; mapsUrl: string | null }>
+  >([]);
+  const [externalMessage, setExternalMessage] = useState<string | null>(null);
+  const [externalConfigured, setExternalConfigured] = useState(true);
   const [inputFocused, setInputFocused] = useState(false);
   const [stage, setStage] = useState<Stage>("checklist");
   const [duration, setDuration] = useState<DurationValue | undefined>();
@@ -119,6 +129,7 @@ export function LilyConversation({
   const lastReplyRef = useRef<string | null>(null);
   const scrollEndRef = useRef<HTMLDivElement | null>(null);
 
+  const searchExternal = useAction(api.externalDoctorSearch.searchExternal);
   const liveAnalysis = useQuery(api.appointmentDiscovery.analyze, {
     text: contextText,
     latestMessage,
@@ -128,6 +139,7 @@ export function LilyConversation({
     severity,
     trend,
     hadBefore,
+    location: location.trim() || undefined,
   });
   // Keep showing the last reply and controls while a newer analysis request is
   // in flight, so selecting a checkbox never makes the checklist flicker.
@@ -233,6 +245,56 @@ export function LilyConversation({
     }
   };
 
+  const handleExternalSearch = async () => {
+    if (!analysis?.suggestedSpecialty) return;
+    setExternalBusy(true);
+    setExternalMessage(null);
+    setExternalResults([]);
+    const specialty = analysis.suggestedSpecialty.label;
+    let lat: number | null = null;
+    let lng: number | null = null;
+    if (typeof navigator !== "undefined" && "geolocation" in navigator) {
+      try {
+        const position = await new Promise<GeolocationPosition>((resolve, reject) => {
+          navigator.geolocation.getCurrentPosition(resolve, reject, {
+            enableHighAccuracy: false,
+            timeout: 10_000,
+            maximumAge: 300_000,
+          });
+        });
+        lat = position.coords.latitude;
+        lng = position.coords.longitude;
+      } catch {
+        lat = null;
+        lng = null;
+      }
+    }
+    if (lat === null || lng === null) {
+      setExternalBusy(false);
+      setExternalMessage(
+        "Location permission is needed to search outside LifeLink. Allow location or enter a city above, then retry.",
+      );
+      return;
+    }
+    try {
+      const result = await searchExternal({
+        specialty,
+        latitude: lat,
+        longitude: lng,
+        radiusKm: 25,
+      });
+      setExternalConfigured(result.configured);
+      setExternalResults(result.results);
+      setExternalMessage(result.message);
+    } catch (error) {
+      setExternalMessage(
+        error instanceof Error ? error.message : "External search failed.",
+      );
+    } finally {
+      setExternalBusy(false);
+    }
+  };
+
   const canContinueFollowUp = Boolean(duration && severity && trend);
   const effectiveStage: Stage =
     stage === "recommendations" && analysis?.readyForRecommendations
@@ -246,7 +308,7 @@ export function LilyConversation({
   return (
     <section
       aria-label="Lily appointment assistant"
-      className="appointment-ai-enter mx-auto flex h-[calc(100dvh-6rem)] min-h-0 w-full max-w-6xl flex-col overflow-hidden rounded-3xl border border-teal-100/80 bg-white shadow-[0_24px_70px_rgba(13,116,144,0.13)] lg:h-[min(760px,calc(100dvh-8rem))] lg:min-h-[560px] lg:flex-row"
+      className="appointment-ai-enter mx-auto flex h-full min-h-0 w-full max-w-6xl flex-col overflow-hidden rounded-3xl border border-teal-100/80 bg-white shadow-[0_24px_70px_rgba(13,116,144,0.13)] lg:min-h-[560px] lg:flex-row"
     >
       {/* Lily stays anchored inside her own panel, never floating over the chat. */}
       <aside className="flex shrink-0 items-center gap-3 border-b border-teal-100/70 bg-gradient-to-br from-teal-50 via-sky-50/80 to-white p-3 sm:px-4 lg:w-[228px] lg:flex-col lg:justify-start lg:gap-4 lg:border-b-0 lg:border-r lg:p-5">
@@ -432,6 +494,7 @@ export function LilyConversation({
                   <span className="inline-flex items-center gap-1.5 font-bold text-teal-800">
                     <Stethoscope className="size-4" />
                     Suggested starting point: {analysis.suggestedSpecialty.label}
+                    {analysis.urgency ? ` · Urgency: ${analysis.urgency.replace("_", " ")}` : ""}
                   </span>
                   <span className="text-[11px] text-slate-500">
                     Navigation suggestion, not a diagnosis.
@@ -439,7 +502,7 @@ export function LilyConversation({
                 </div>
               ) : null}
 
-              {!analysis.recognized ? (
+              {!analysis.recognized && analysis.intent === "unclear" ? (
                 <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5 sm:p-4">
                   <p className="text-[12.5px] leading-relaxed text-slate-600">
                     I may not have understood that fully. You can describe a symptom in your own
@@ -777,6 +840,114 @@ export function LilyConversation({
                       your symptoms or return to appointment search to try another specialty.
                     </div>
                   )}
+
+                  {/* External discovery */}
+                  <div className="rounded-2xl border border-sky-100 bg-white p-4 shadow-sm">
+                    <div className="flex items-start gap-2.5">
+                      <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-sky-50 text-sky-600 ring-1 ring-sky-100">
+                        <Globe className="size-4" />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <h3 className="font-display text-[14px] font-extrabold text-slate-900">
+                          Doctors available outside LifeLink
+                        </h3>
+                        <p className="mt-0.5 text-[11.5px] leading-relaxed text-slate-500">
+                          Search external healthcare listings near your location. These providers are
+                          not verified by LifeLink.
+                        </p>
+                      </div>
+                    </div>
+                    <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center">
+                      <input
+                        value={location}
+                        onChange={(event) => setLocation(event.target.value)}
+                        placeholder="City or area (optional)"
+                        className="min-h-10 min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50/70 px-3 text-[12.5px] text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-teal-400 focus:bg-white focus:ring-4 focus:ring-teal-500/10"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => void handleExternalSearch()}
+                        disabled={externalBusy || !analysis?.suggestedSpecialty}
+                        className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-teal-200 bg-teal-50 px-3.5 text-[12.5px] font-semibold text-teal-700 transition hover:bg-teal-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/40 disabled:cursor-not-allowed disabled:opacity-45"
+                      >
+                        {externalBusy ? (
+                          <Loader2 className="size-4 animate-spin" />
+                        ) : (
+                          <LocateFixed className="size-4" />
+                        )}
+                        Find outside LifeLink
+                      </button>
+                    </div>
+                    {externalMessage ? (
+                      <p className="mt-2 text-[11.5px] leading-relaxed text-slate-600">
+                        {externalMessage}
+                      </p>
+                    ) : null}
+                    {!externalConfigured ? (
+                      <p className="mt-2 text-[11px] text-amber-700">
+                        External search is not configured. Set GOOGLE_PLACES_API_KEY in Convex to enable.
+                      </p>
+                    ) : null}
+                    {externalResults.length > 0 ? (
+                      <div className="mt-3 space-y-2">
+                        {externalResults.map((result, index) => (
+                          <article
+                            key={`${result.name}-${index}`}
+                            className="rounded-xl border border-sky-100 bg-sky-50/40 p-3"
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <h4 className="text-[12.5px] font-bold text-slate-900">
+                                  {result.name}
+                                </h4>
+                                {result.address ? (
+                                  <p className="mt-0.5 flex items-center gap-1 text-[10.5px] text-slate-500">
+                                    <MapPin className="size-3 shrink-0" /> {result.address}
+                                  </p>
+                                ) : null}
+                                {result.distanceKm != null ? (
+                                  <p className="mt-0.5 text-[10.5px] text-slate-500">
+                                    {result.distanceKm} km away
+                                  </p>
+                                ) : null}
+                              </div>
+                              <span className="shrink-0 rounded-full bg-amber-50 px-2 py-0.5 text-[9px] font-bold text-amber-700 ring-1 ring-amber-200">
+                                External
+                              </span>
+                            </div>
+                            <div className="mt-2 flex flex-wrap gap-2">
+                              {result.mapsUrl ? (
+                                <a
+                                  href={result.mapsUrl}
+                                  target="_blank"
+                                  rel="noreferrer noopener"
+                                  className="inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-white px-2.5 py-1.5 text-[10.5px] font-semibold text-sky-700"
+                                >
+                                  Directions
+                                </a>
+                              ) : null}
+                              {result.phone ? (
+                                <a
+                                  href={`tel:${result.phone}`}
+                                  className="inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-white px-2.5 py-1.5 text-[10.5px] font-semibold text-sky-700"
+                                >
+                                  {result.phone}
+                                </a>
+                              ) : null}
+                            </div>
+                            <p className="mt-1.5 text-[9.5px] text-slate-400">
+                              External listing — not verified by LifeLink.
+                            </p>
+                          </article>
+                        ))}
+                      </div>
+                    ) : null}
+                    {externalResults.length === 0 && externalMessage === null && !externalBusy ? (
+                      <p className="mt-2 text-[10.5px] text-slate-400">
+                        Tap “Find outside LifeLink” to search near your current location.
+                      </p>
+                    ) : null}
+                  </div>
 
                   {analysis.hospitals.length > 0 ? (
                     <div>

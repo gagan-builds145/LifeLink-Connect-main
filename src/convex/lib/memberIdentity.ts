@@ -1,28 +1,58 @@
 import type { QueryCtx, MutationCtx } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
-import { isMemberIdShape } from "../../lib/memberId";
-import { getDonorProfile } from "./helpers";
+import { isMemberIdShape, isValidMemberId } from "../../lib/memberId";
 
 type Ctx = QueryCtx | MutationCtx;
 
-/** Returns the permanent geographic Member ID for an account, if one exists. */
+/** Prefer a current-format ID, then any Linkable shape, from a list of IDs. */
+function preferredStoredId(values: Array<string | null | undefined>): string | null {
+  const normalized = values
+    .filter((value): value is string => typeof value === "string" && value.trim().length > 0)
+    .map((value) => value.trim().toUpperCase());
+  for (const value of normalized) {
+    if (isValidMemberId(value)) return value;
+  }
+  for (const value of normalized) {
+    if (isMemberIdShape(value)) return value;
+  }
+  return null;
+}
+
+/**
+ * Returns the permanent geographic Member ID for an account, if one exists.
+ *
+ * Legacy data can contain more than one row for the same account. This lookup
+ * never throws on duplicates: it reads all rows, prefers a valid current ID
+ * from any identity record, and falls back to the first stored legacy ID.
+ */
 export async function memberIdForUser(
   ctx: Ctx,
   userId: Id<"users">,
 ): Promise<string | null> {
-  const row = await ctx.db
+  const memberRows = await ctx.db
     .query("memberIds")
     .withIndex("by_user", (q) => q.eq("userId", userId))
-    .unique();
-  if (row) return row.memberId;
-  const life = await ctx.db
+    .collect();
+  const memberPicked = preferredStoredId(memberRows.map((row) => row.memberId));
+  if (memberPicked) return memberPicked;
+
+  const lifeRows = await ctx.db
     .query("lifeLinkIds")
     .withIndex("by_user", (q) => q.eq("userId", userId))
-    .unique();
-  if (life && isMemberIdShape(life.lifeLinkId)) return life.lifeLinkId.trim().toUpperCase();
-  const donor = await getDonorProfile(ctx, userId);
-  if (donor && isMemberIdShape(donor.donorId)) return donor.donorId.trim().toUpperCase();
-  return null;
+    .collect();
+  const lifePicked = preferredStoredId(lifeRows.map((row) => row.lifeLinkId));
+  if (lifePicked) return lifePicked;
+
+  const donorRows = await ctx.db
+    .query("donorProfiles")
+    .withIndex("by_user", (q) => q.eq("userId", userId))
+    .collect();
+  const donorPicked = preferredStoredId(donorRows.map((row) => row.donorId));
+  if (donorPicked) return donorPicked;
+
+  // Preserve the old stored legacy ID for display if no current ID exists.
+  const fallback = memberRows[0]?.memberId ?? lifeRows[0]?.lifeLinkId ?? donorRows[0]?.donorId;
+  return fallback ? fallback.trim().toUpperCase() : null;
 }
 
 /** Resolves either a legacy LL-… ID or a geographic Member ID to one account. */

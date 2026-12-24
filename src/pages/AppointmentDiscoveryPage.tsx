@@ -44,7 +44,7 @@ import {
   type ComponentType,
   type FormEvent,
 } from "react";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
 
 type IconComponent = ComponentType<{ className?: string }>;
 
@@ -104,6 +104,39 @@ const CATEGORY_VISUALS: Record<
 
 type BookingTarget = { doctorProfileId: string; doctorName?: string };
 
+function isHealthConcern(text: string): boolean {
+  const normalized = text.trim().toLowerCase();
+  if (!normalized) return false;
+  if (/\b(what is|what does|who is|define|explain)\b/.test(normalized) && !/\b(i|my|me)\b/.test(normalized)) {
+    return false;
+  }
+  const healthKeywords = [
+    "feel",
+    "feeling",
+    "pain",
+    "hurt",
+    "tired",
+    "weak",
+    "dizzy",
+    "nausea",
+    "headache",
+    "fever",
+    "cough",
+    "symptom",
+    "sick",
+    "unwell",
+    "discomfort",
+    "ache",
+    "heavy",
+    "exhausted",
+    "dizziness",
+    "nauseous",
+  ];
+  if (healthKeywords.some((keyword) => normalized.includes(keyword))) return true;
+  if (/\b(i have|i am|i'm|i feel|my body|my head|my stomach|my chest)\b/.test(normalized)) return true;
+  return false;
+}
+
 function initials(name: string) {
   return name
     .split(/\s+/)
@@ -123,6 +156,7 @@ function ResultsSkeleton({ label }: { label: string }) {
 }
 
 export default function AppointmentDiscoveryPage() {
+  const navigate = useNavigate();
   const [input, setInput] = useState("");
   const [debounced, setDebounced] = useState("");
   const [searchMode, setSearchMode] = useState<"doctor" | "hospital" | undefined>();
@@ -156,7 +190,12 @@ export default function AppointmentDiscoveryPage() {
     if (lastAutoOpened.current === debounced) return;
     lastAutoOpened.current = debounced;
     const timer = window.setTimeout(() => {
-      setAiSeed(searchResult.query);
+      try {
+        window.sessionStorage.setItem("lily.pendingMessage", searchResult.query);
+      } catch {
+        /* ignore */
+      }
+      navigate("/lily");
       setInput("");
       setDebounced("");
       setSearchMode(undefined);
@@ -183,6 +222,19 @@ export default function AppointmentDiscoveryPage() {
     event.preventDefault();
     const trimmed = input.trim();
     if (!trimmed) return;
+    if (isHealthConcern(trimmed)) {
+      try {
+        window.sessionStorage.setItem("lily.pendingMessage", trimmed);
+      } catch {
+        /* ignore */
+      }
+      navigate("/lily");
+      setInput("");
+      setDebounced("");
+      setSearchMode(undefined);
+      lastAutoOpened.current = null;
+      return;
+    }
     lastAutoOpened.current = null;
     setDebounced(trimmed);
   };

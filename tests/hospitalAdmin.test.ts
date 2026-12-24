@@ -10,6 +10,7 @@ const modules = {
   "./_generated/server.js": () => import("../src/convex/_generated/server"),
   "./doctorCare.ts": () => import("../src/convex/doctorCare"),
   "./doctors.ts": () => import("../src/convex/doctors"),
+  "./adminManagement.ts": () => import("../src/convex/adminManagement"),
   "./hospitalAdmin.ts": () => import("../src/convex/hospitalAdmin"),
   "./hospitalBeds.ts": () => import("../src/convex/hospitalBeds"),
   "./hospitalOps.ts": () => import("../src/convex/hospitalOps"),
@@ -105,6 +106,39 @@ async function seedAccount(t: TestApp, email: string, donorId: string, fullName 
     });
     return { userId, donorProfileId };
   });
+}
+
+async function seedAdmin(t: TestApp) {
+  return await t.run(async (ctx) =>
+    await ctx.db.insert("users", {
+      name: "LifeLink Verifier",
+      email: "verifier@hospital.test",
+      role: "admin",
+      roles: ["admin"],
+      profileCompleted: true,
+      createdAt: NOW,
+    }),
+  );
+}
+
+async function approveProfile(
+  t: TestApp,
+  adminId: Awaited<ReturnType<typeof seedAdmin>>,
+  doctorId: string,
+) {
+  const profile = await t.run(async (ctx) =>
+    await ctx.db
+      .query("doctorProfiles")
+      .withIndex("by_doctor_id", (q) => q.eq("doctorId", doctorId))
+      .first(),
+  );
+  if (!profile) throw new Error(`No staff profile found for ${doctorId}`);
+  await t
+    .withIdentity({ subject: adminId })
+    .mutation(api.adminManagement.reviewStaffApplication, {
+      doctorProfileId: profile._id,
+      decision: "approve",
+    });
 }
 
 async function unlock(t: TestApp, staffId: Awaited<ReturnType<typeof seedHospital>>["staffId"]) {
@@ -213,6 +247,7 @@ describe("hospital admin gate and staff payroll", () => {
       email: "nisha@staff.test",
       donorId: "LL-D-4001",
       staffRole: "nurse",
+      registrationNumber: "KSNC-44001",
     });
     expect(added.doctorId).toBe("SUN-NUR-0001");
 
@@ -377,11 +412,13 @@ describe("admission, billing, public view and reception", () => {
     await t.withIdentity({ subject: staffId }).mutation(api.doctors.addDoctor, {
       email: "doc@sun.test",
       donorId: "LL-D-6001",
+      registrationNumber: "MCR-KA-60001",
     });
     await t.withIdentity({ subject: staffId }).mutation(api.doctors.addDoctor, {
       email: "nur@sun.test",
       donorId: "LL-D-6002",
       staffRole: "nurse",
+      registrationNumber: "KSNC-60002",
     });
     const staffRows = await t.withIdentity({ subject: staffId }).query(api.doctors.hospitalDoctors, {});
     const doctor = staffRows.find((row) => row.staffRole === "doctor")!;
@@ -469,14 +506,17 @@ describe("doctor connects with same-hospital nurse or ward boy", () => {
     const otherNurse = await seedAccount(t, "nur@rub.test", "LL-D-7003", "Ruby Nurse");
     const donor = await seedAccount(t, "patient@donor.test", "LL-D-7004", "Ravi Patient");
 
+    const adminId = await seedAdmin(t);
     const doc = await t.withIdentity({ subject: first.staffId }).mutation(api.doctors.addDoctor, {
       email: "doc@sun.test",
       donorId: "LL-D-7001",
+      registrationNumber: "MCR-KA-70001",
     });
     const nurse = await t.withIdentity({ subject: first.staffId }).mutation(api.doctors.addDoctor, {
       email: "nur@sun.test",
       donorId: "LL-D-7002",
       staffRole: "nurse",
+      registrationNumber: "KSNC-70002",
     });
     const nurseOther = await t
       .withIdentity({ subject: second.staffId })
@@ -484,7 +524,11 @@ describe("doctor connects with same-hospital nurse or ward boy", () => {
         email: "nur@rub.test",
         donorId: "LL-D-7003",
         staffRole: "nurse",
+        registrationNumber: "KSNC-70003",
       });
+    await approveProfile(t, adminId, doc.doctorId);
+    await approveProfile(t, adminId, nurse.doctorId);
+    await approveProfile(t, adminId, nurseOther.doctorId);
 
     const connected = await t
       .withIdentity({ subject: doctorAccount.userId })

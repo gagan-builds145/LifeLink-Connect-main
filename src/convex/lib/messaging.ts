@@ -1,6 +1,7 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { roleOf, type AppRole } from "./helpers";
+import { enqueuePushForNotification, type PushCategory } from "./pushQueue";
 
 export type NotificationChannel = "email" | "sms" | "push";
 
@@ -15,6 +16,10 @@ type NotificationInput = {
   dedupeKey?: string;
   /** In-app is always written; external channels are queued for the dispatcher. */
   channels?: NotificationChannel[];
+  /** Push category; inferred from kind and text when omitted. */
+  category?: PushCategory;
+  pushTitle?: string;
+  pushBody?: string;
   emailSubject?: string;
   /** Which animated header the email uses. Absent means the default. */
   emailTemplate?: "signin" | "invitation" | "appointment" | "request" | "camp";
@@ -44,19 +49,32 @@ export async function queueNotification(ctx: MutationCtx, input: NotificationInp
     kind: input.kind,
     requestId: input.requestId,
     link: input.link,
+    category: input.category,
     read: false,
     dedupeKey: input.dedupeKey,
     createdAt: now,
   });
 
+  // Web Push works without email or SMS and is handled by its own outbox.
+  await enqueuePushForNotification(ctx, {
+    userId: input.userId,
+    notificationId,
+    title: input.title,
+    body: input.body,
+    kind: input.kind,
+    link: input.link,
+    category: input.category,
+    pushTitle: input.pushTitle,
+    pushBody: input.pushBody,
+  });
+
   const user = await ctx.db.get(input.userId);
   if (!user) return { notificationId, deduped: false, queued: 0 };
 
-  const channels = input.channels ?? ["email"];
+  const channels = (input.channels ?? ["email"]).filter((channel) => channel !== "push");
   let queued = 0;
   for (const channel of channels) {
-    const recipient =
-      channel === "email" ? user.email : channel === "sms" ? user.phone : String(user._id);
+    const recipient = channel === "email" ? user.email : user.phone;
     if (!recipient) continue;
     const idempotencyKey = `${input.dedupeKey ?? `notif:${notificationId}`}:${channel}`;
     const existingJob = await ctx.db

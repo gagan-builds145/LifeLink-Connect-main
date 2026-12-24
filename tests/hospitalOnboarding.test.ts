@@ -74,6 +74,7 @@ async function seedDonor(t: TestApp, donorId: string, fullName: string, email: s
 function baseArgs(logoStorageId: string) {
   return {
     name: "Sunrise Multispeciality Hospital",
+    kpmeNumber: "KPME/KA/12345",
     hospitalType: "multispeciality" as const,
     logoStorageId,
     address: "12 MG Road, Shivaji Nagar",
@@ -197,7 +198,8 @@ describe("hospital sign-up wizard registration", () => {
     const org = await t.run(async (ctx) => (await ctx.db.query("organizations").collect())[0]);
     expect(org.name).toBe("Sunrise Multispeciality Hospital");
     expect(org.type).toBe("hospital");
-    expect(org.status).toBe("verified");
+    expect(org.status).toBe("pending");
+    expect(org.kpmeNumber).toBe("KPME/KA/12345");
     expect(org.hospitalType).toBe("multispeciality");
     expect(org.yearEstablished).toBe(2004);
     expect(org.state).toBe("Maharashtra");
@@ -232,6 +234,7 @@ describe("hospital sign-up wizard registration", () => {
     expect(doctor.specialty).toBe("Cardiology");
     expect(doctor.qualification).toBe("MBBS, MD");
     expect(doctor.registrationNumber).toBe("MH-12345");
+    expect(doctor.verificationStatus).toBe("pending");
     expect(doctor.consultationTimings).toBe("Mon–Sat, 10:00 AM – 2:00 PM");
     expect(doctor.employmentType).toBe("Full-time");
     expect(doctor.joiningDate).toBe("2020-01-15");
@@ -239,6 +242,7 @@ describe("hospital sign-up wizard registration", () => {
     expect(doctor.photoStorageId).toBe(staffPhotoId);
     const nurse = byId.get("SUN-NUR-0001")!;
     expect(nurse.registrationNumber).toBe("MH-NUR-9988");
+    expect(nurse.verificationStatus).toBe("pending");
     expect(nurse.shiftTimings).toBe("Night, 8:00 PM – 8:00 AM");
     const common = byId.get("SUN-CMN-0001")!;
     expect(common.staffCategory).toBe("Support staff");
@@ -249,9 +253,15 @@ describe("hospital sign-up wizard registration", () => {
 
     // Each added donor ID receives its own account role, while the active
     // workspace stays the donor workspace so donor pages keep working.
+    // Doctors and nurses stay Pending and receive no workspace role until an
+    // administrator approves their registration. Other staff roles keep working.
+    for (const id of [doctorUser, nurseUser]) {
+      const account = await t.run(async (ctx) => await ctx.db.get(id as never));
+      expect(account?.roles ?? []).not.toContain("doctor");
+      expect(account?.roles ?? []).not.toContain("nurse");
+      expect(account?.role).toBe("community");
+    }
     const expectations: Array<[string, string, string]> = [
-      [doctorUser, "doctor", "community"],
-      [nurseUser, "nurse", "community"],
       [adminUser, "administrative_staff", "community"],
       [techUser, "technical_staff", "community"],
       [commonUser, "common_staff", "community"],
@@ -260,9 +270,7 @@ describe("hospital sign-up wizard registration", () => {
       const account = await t.run(async (ctx) => await ctx.db.get(id as never));
       expect(account?.roles).toContain(role as never);
       expect(account?.role).toBe(active);
-      if (role !== "doctor") {
-        expect(account?.roles ?? []).not.toContain("doctor");
-      }
+      expect(account?.roles ?? []).not.toContain("doctor");
     }
 
     const notifications = await t.run(async (ctx) => await ctx.db.query("notifications").collect());
@@ -307,7 +315,12 @@ describe("hospital sign-up wizard registration", () => {
     const { userId, logoStorageId } = await seedHospitalAdmin(t);
     const args = baseArgs(logoStorageId);
     args.staff = [
-      { staffRole: "nurse", donorId: "LL-D-9999", fullName: "Unknown Nurse" },
+      {
+        staffRole: "nurse",
+        donorId: "LL-D-9999",
+        fullName: "Unknown Nurse",
+        registrationNumber: "KSNC-99001",
+      },
     ];
 
     await expect(

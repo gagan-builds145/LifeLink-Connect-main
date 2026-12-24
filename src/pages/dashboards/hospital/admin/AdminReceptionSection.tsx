@@ -10,7 +10,8 @@ import { useMutation, useQuery } from "convex/react";
 import { CalendarDays, Check, Loader2, Trash2, UserCheck, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { AdminCard, istToday } from "./shared";
+import { AdminCard } from "./shared";
+import { istToday } from "./sharedUtils";
 
 type Board = NonNullable<FunctionReturnType<typeof api.hospitalOps.receptionBoard>>;
 type DoctorBoard = Board["doctors"][number];

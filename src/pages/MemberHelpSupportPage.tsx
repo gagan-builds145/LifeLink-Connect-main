@@ -1,5 +1,4 @@
 import { Button } from "@/components/ui/button";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { ArrowLeft, ChevronRight } from "lucide-react";
 import { Link } from "react-router";
 

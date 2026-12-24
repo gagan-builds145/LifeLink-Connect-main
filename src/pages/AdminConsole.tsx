@@ -3,6 +3,8 @@ import { DashboardShell } from "@/components/lifelink/DashboardShell";
 import { SectionErrorBoundary } from "@/components/lifelink/SectionErrorBoundary";
 import { DemoBadge, StatCard } from "@/components/lifelink/ui-bits";
 import AdminMemberAdsSection from "./dashboards/admin/AdminMemberAdsSection";
+import AdminMembersSection from "./dashboards/admin/AdminMembersSection";
+import AdminVerificationSection from "./dashboards/admin/AdminVerificationSection";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/hooks/use-auth";
@@ -29,6 +31,7 @@ import {
   ShieldCheck,
   Siren,
   Truck,
+  Users,
   Zap,
 } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -169,6 +172,7 @@ export default function AdminConsole() {
   const securityCounts = useQuery(api.security.securityEventCounts, {});
   const securityTimeline = useQuery(api.security.recentSecurityEvents, { limit: 60 });
   const guardianApplications = useQuery(api.guardian.listApplications);
+  const verificationCounts = useQuery(api.adminManagement.verificationCounts);
 
   const [tab, setTab] = useState("overview");
   const [scannerStatus, setScannerStatus] = useState<
@@ -307,6 +311,8 @@ export default function AdminConsole() {
     { key: "safety", label: "Safety & notifications", icon: Siren, badge: overview?.anomalies.critical },
     { key: "ambulance", label: "Guardian applications", icon: Ambulance, badge: overview?.ambulance.pendingGuardians },
     { key: "ml", label: "AI / ML registry", icon: BrainCircuit },
+    { key: "verifications", label: "Verification queue", icon: ShieldCheck, badge: verificationCounts?.pendingTotal },
+    { key: "members", label: "Member management", icon: Users },
     { key: "ads", label: "Member advertisements", icon: Megaphone },
     { key: "security", label: "Security monitoring", icon: ShieldAlert, badge: securityCounts?.unresolved },
     { key: "audit", label: "Audit trail", icon: ScrollText },
@@ -1142,9 +1148,14 @@ export default function AdminConsole() {
                   </div>
                 )}
                 <p className="mt-2 text-[9px] leading-4 text-muted-foreground">
-                  Push notifications are not implemented. Missing email/SMS credentials mark jobs{" "}
+                  Web Push notifications use a separate VAPID-signed outbox (pushDeliveries). Missing
+                  email/SMS credentials mark jobs{" "}
                   <code className="rounded bg-muted px-1">skipped_no_provider</code> rather than
-                  pretending they were delivered.
+                  pretending they were delivered.{" "}
+                  <a href="/admin/promotions" className="font-semibold text-sky-700 underline">
+                    Manage promotional campaigns
+                  </a>
+                  .
                 </p>
               </Panel>
             </div>
@@ -1858,6 +1869,10 @@ export default function AdminConsole() {
               </Panel>
             </div>
           )}
+
+          {tab === "verifications" && <AdminVerificationSection />}
+
+          {tab === "members" && <AdminMembersSection />}
 
           {tab === "ads" && <AdminMemberAdsSection />}
 

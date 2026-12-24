@@ -1,6 +1,7 @@
 import { getAuthUserId } from "@convex-dev/auth/server";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
+import { enqueuePushForNotification, type PushCategory } from "./pushQueue";
 
 type Ctx = QueryCtx | MutationCtx;
 
@@ -226,6 +227,9 @@ type NotificationInput = {
   kind: "request" | "match" | "inventory" | "camp" | "ambulance" | "system";
   requestId?: Doc<"bloodRequests">["_id"];
   link?: string;
+  category?: PushCategory;
+  pushTitle?: string;
+  pushBody?: string;
 };
 
 export async function notifyUser(
@@ -233,15 +237,27 @@ export async function notifyUser(
   userId: Id<"users">,
   input: NotificationInput,
 ) {
-  await ctx.db.insert("notifications", {
+  const notificationId = await ctx.db.insert("notifications", {
     userId,
     title: input.title,
     body: input.body,
     kind: input.kind,
     requestId: input.requestId,
     link: input.link,
+    category: input.category,
     read: false,
     createdAt: Date.now(),
+  });
+  await enqueuePushForNotification(ctx, {
+    userId,
+    notificationId,
+    title: input.title,
+    body: input.body,
+    kind: input.kind,
+    link: input.link,
+    category: input.category,
+    pushTitle: input.pushTitle,
+    pushBody: input.pushBody,
   });
 }
 

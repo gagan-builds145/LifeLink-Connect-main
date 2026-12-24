@@ -43,6 +43,11 @@ import {
   notificationChannelValidator,
   notificationJobStatusValidator,
   notificationKindValidator,
+  promoCampaignStatusValidator,
+  promoFrequencyValidator,
+  promoInterestValidator,
+  pushCategoryValidator,
+  pushDeliveryStatusValidator,
   orgMembershipStatusValidator,
   orgRoleValidator,
   orgStatusValidator,
@@ -112,6 +117,10 @@ const schema = defineSchema(
       city: v.optional(v.string()),
       phone: v.optional(v.string()),
       profileCompleted: v.optional(v.boolean()),
+      // One-time legacy Member ID completion. Set on the backend after the
+      // location is saved and the updated Member ID is generated.
+      legacyProfileCompleted: v.optional(v.boolean()),
+      legacyProfileCompletedAt: v.optional(v.number()),
       suspended: v.optional(v.boolean()),
       // Profile photo uploaded by any account role (Convex file storage).
       avatarStorageId: v.optional(v.id("_storage")),
@@ -590,6 +599,10 @@ const schema = defineSchema(
       description: v.string(),
       venue: v.string(),
       city: v.string(),
+      /** Optional location detail for more accurate camp distances. */
+      pincode: v.optional(v.string()),
+      latitude: v.optional(v.number()),
+      longitude: v.optional(v.number()),
       date: v.string(),
       startTime: v.string(),
       endTime: v.string(),
@@ -617,6 +630,26 @@ const schema = defineSchema(
     })
       .index("by_camp", ["campId"])
       .index("by_user", ["userId"]),
+
+    homeDonationRequests: defineTable({
+      userId: v.id("users"),
+      fullName: v.string(),
+      phone: v.string(),
+      address: v.string(),
+      city: v.string(),
+      pincode: v.string(),
+      preferredDate: v.string(),
+      timeSlot: v.string(),
+      note: v.optional(v.string()),
+      status: v.union(
+        v.literal("requested"),
+        v.literal("scheduled"),
+        v.literal("completed"),
+        v.literal("cancelled"),
+      ),
+      createdAt: v.number(),
+      updatedAt: v.number(),
+    }).index("by_user", ["userId"]),
 
     documentMetadata: defineTable({
       storageId: v.id("_storage"),
@@ -685,10 +718,111 @@ const schema = defineSchema(
       read: v.boolean(),
       /** Stops duplicate in-app rows for retried/idempotent operations. */
       dedupeKey: v.optional(v.string()),
+      /** Push category used to respect per-category preferences. */
+      category: v.optional(pushCategoryValidator),
       createdAt: v.number(),
     })
       .index("by_user", ["userId", "read"])
       .index("by_dedupe", ["dedupeKey"]),
+
+    /** Web Push device subscriptions. Secrets stay server-side only. */
+    pushSubscriptions: defineTable({
+      userId: v.id("users"),
+      endpoint: v.string(),
+      p256dh: v.string(),
+      auth: v.string(),
+      userAgent: v.optional(v.string()),
+      platform: v.optional(v.string()),
+      installed: v.optional(v.boolean()),
+      active: v.boolean(),
+      failureCount: v.number(),
+      lastStatusCode: v.optional(v.number()),
+      deactivatedReason: v.optional(v.string()),
+      deactivatedAt: v.optional(v.number()),
+      createdAt: v.number(),
+      updatedAt: v.number(),
+      lastAttemptAt: v.optional(v.number()),
+      lastSuccessAt: v.optional(v.number()),
+    })
+      .index("by_user", ["userId"])
+      .index("by_endpoint", ["endpoint"]),
+
+    /** Per-account push preferences. Promotional push is opt-in. */
+    pushPreferences: defineTable({
+      userId: v.id("users"),
+      enabled: v.boolean(),
+      categories: v.object({
+        appointments: v.boolean(),
+        ambulance: v.boolean(),
+        lab: v.boolean(),
+        bloodDonation: v.boolean(),
+        prescriptions: v.boolean(),
+        bills: v.boolean(),
+        hospitalStaff: v.boolean(),
+        announcements: v.boolean(),
+      }),
+      promotionalEnabled: v.boolean(),
+      promotionalInterests: v.array(v.string()),
+      promotionalFrequency: promoFrequencyValidator,
+      updatedAt: v.number(),
+    }).index("by_user", ["userId"]),
+
+    /** Reliable Web Push outbox, one row per (notification, device). */
+    pushDeliveries: defineTable({
+      userId: v.id("users"),
+      notificationId: v.optional(v.id("notifications")),
+      subscriptionId: v.id("pushSubscriptions"),
+      idempotencyKey: v.string(),
+      category: pushCategoryValidator,
+      title: v.string(),
+      body: v.string(),
+      url: v.string(),
+      tag: v.string(),
+      ackToken: v.optional(v.string()),
+      status: pushDeliveryStatusValidator,
+      attempts: v.number(),
+      lastStatusCode: v.optional(v.number()),
+      lastError: v.optional(v.string()),
+      nextAttemptAt: v.optional(v.number()),
+      createdAt: v.number(),
+      attemptedAt: v.optional(v.number()),
+      acceptedAt: v.optional(v.number()),
+      displayedAt: v.optional(v.number()),
+    })
+      .index("by_status", ["status", "nextAttemptAt"])
+      .index("by_user_created", ["userId", "createdAt"])
+      .index("by_subscription", ["subscriptionId", "status"])
+      .index("by_idempotency", ["idempotencyKey"]),
+
+    /** Admin-reviewed promotional campaigns, stored apart from service alerts. */
+    promoPushCampaigns: defineTable({
+      title: v.string(),
+      body: v.string(),
+      advertiserName: v.string(),
+      interest: promoInterestValidator,
+      destinationPath: v.string(),
+      terms: v.string(),
+      eligibility: v.string(),
+      startAt: v.number(),
+      endAt: v.number(),
+      status: promoCampaignStatusValidator,
+      createdByUserId: v.id("users"),
+      approvedByUserId: v.optional(v.id("users")),
+      approvedAt: v.optional(v.number()),
+      sentAt: v.optional(v.number()),
+      createdAt: v.number(),
+      updatedAt: v.number(),
+    }).index("by_status", ["status"]),
+
+    /** Per-recipient campaign log used to enforce frequency and opt-outs. */
+    promoPushLog: defineTable({
+      campaignId: v.id("promoPushCampaigns"),
+      userId: v.id("users"),
+      notificationId: v.optional(v.id("notifications")),
+      createdAt: v.number(),
+    })
+      .index("by_user_created", ["userId", "createdAt"])
+      .index("by_campaign_user", ["campaignId", "userId"]),
 
     auditLogs: defineTable({
       actorUserId: v.optional(v.id("users")),

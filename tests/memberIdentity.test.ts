@@ -37,6 +37,7 @@ const modules = {
   "./members.ts": () => import("../src/convex/members"),
   "./profiles.ts": () => import("../src/convex/profiles"),
   "./doctors.ts": () => import("../src/convex/doctors"),
+  "./adminManagement.ts": () => import("../src/convex/adminManagement"),
   "./pharmacy.ts": () => import("../src/convex/pharmacy"),
   "./hospitalBeds.ts": () => import("../src/convex/hospitalBeds"),
   "./lib/helpers.ts": () => import("../src/convex/lib/helpers"),
@@ -662,9 +663,30 @@ describe("Member ID across hospital staff and pharmacy services", () => {
       .mutation(api.doctors.addDoctor, {
         email: "doctor.role@example.com",
         donorId: created.memberId,
+        registrationNumber: "MCR-KA-55001",
       });
     expect(added.alreadyAdded).toBe(false);
     expect(added.doctorId).toMatch(/^IDE-DOC-0001$/);
+
+    // The doctor stays Pending until an administrator approves the MCR number.
+    const pending = await t.run(async (ctx) => ({
+      user: await ctx.db.get(memberUserId),
+      doctors: await ctx.db.query("doctorProfiles").collect(),
+    }));
+    expect(pending.user?.roles ?? []).not.toContain("doctor");
+    expect(pending.doctors[0].verificationStatus).toBe("pending");
+
+    const adminId = await seedUser(t, {
+      email: "identity-admin@example.com",
+      role: "admin",
+      roles: ["admin"],
+    });
+    await t
+      .withIdentity({ subject: adminId })
+      .mutation(api.adminManagement.reviewStaffApplication, {
+        doctorProfileId: pending.doctors[0]._id,
+        decision: "approve",
+      });
 
     const afterAdd = await t.run(async (ctx) => ({
       user: await ctx.db.get(memberUserId),
@@ -882,12 +904,30 @@ describe("Member roles granted by hospital staff onboarding", () => {
     expect(initial.usingDefaultRole).toBe(true);
     expect(initial.roleOptions.map((option) => option.role)).toEqual(["guardian"]);
 
-    // A nurse added with the same Member ID replaces Guardian.
-    await t.withIdentity({ subject: hospital.userId }).mutation(api.doctors.addDoctor, {
+    // A nurse added with the same Member ID replaces Guardian after admin approval.
+    const nurseProfile = await t.withIdentity({ subject: hospital.userId }).mutation(api.doctors.addDoctor, {
       email: "staff.member@example.com",
       donorId: created.memberId,
       staffRole: "nurse",
+      registrationNumber: "KSNC-88001",
     });
+    const adminId = await seedUser(t, {
+      email: "staff.admin@example.com",
+      role: "admin",
+      roles: ["admin"],
+    });
+    const nurseRow = await t.run(async (ctx) =>
+      await ctx.db
+        .query("doctorProfiles")
+        .withIndex("by_doctor_id", (q) => q.eq("doctorId", nurseProfile.doctorId))
+        .first(),
+    );
+    await t
+      .withIdentity({ subject: adminId })
+      .mutation(api.adminManagement.reviewStaffApplication, {
+        doctorProfileId: nurseRow!._id,
+        decision: "approve",
+      });
     const nurseView = await t.withIdentity({ subject: memberUserId }).query(api.members.mySettings, {});
     expect(nurseView.usingDefaultRole).toBe(false);
     expect(nurseView.roleOptions.map((option) => option.role)).toEqual(["nurse"]);

@@ -92,11 +92,8 @@ function HospitalLogo({
   name: string;
   className?: string;
 }) {
-  const [failed, setFailed] = useState(false);
-
-  useEffect(() => {
-    setFailed(false);
-  }, [url]);
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const failed = Boolean(url) && failedUrl === url;
 
   const initials =
     name
@@ -111,7 +108,7 @@ function HospitalLogo({
       <img
         src={url}
         alt={`${name} logo`}
-        onError={() => setFailed(true)}
+        onError={() => setFailedUrl(url ?? null)}
         className={cn(
           "shrink-0 rounded-xl border border-slate-200 bg-white object-cover shadow-sm",
           className ?? "size-9",
@@ -930,34 +927,29 @@ export default function HospitalCommandCenterPage() {
   const me = useQuery(api.profiles.me);
   const photoUrl = useQuery(api.profiles.myOrganizationPhoto);
   const logout = useLogoutConfirmation();
-  const [expired, setExpired] = useState(false);
   const [nowMs] = useState(() => Date.now());
   const [searchParams] = useSearchParams();
-  const [view, setView] = useState<ViewKey>(() =>
-    searchParams.get("view") === "profile" ? "profile" : "overview",
-  );
+  const paramView = searchParams.get("view");
+  const [viewState, setViewState] = useState<{ view: ViewKey; paramView: string | null }>(() => ({
+    view: paramView === "profile" ? "profile" : "overview",
+    paramView,
+  }));
+  const view: ViewKey =
+    paramView !== viewState.paramView && paramView === "profile" ? "profile" : viewState.view;
+
+  const [expiredAt, setExpiredAt] = useState<number | null>(null);
+  const sessionExpiry = status?.unlocked ? (status.expiresAt ?? null) : null;
+  const expired = sessionExpiry !== null && expiredAt === sessionExpiry;
 
   useEffect(() => {
-    if (searchParams.get("view") === "profile") setView("profile");
-  }, [searchParams]);
-
-  useEffect(() => {
-    if (!status?.unlocked || !status.expiresAt) {
-      if (!status?.unlocked) setExpired(false);
-      return;
-    }
-    const remaining = status.expiresAt - Date.now();
-    if (remaining <= 0) {
-      setExpired(true);
-      return;
-    }
-    setExpired(false);
-    const timer = window.setTimeout(
-      () => setExpired(true),
-      Math.min(remaining, 2_000_000_000),
+    if (sessionExpiry === null) return;
+    const delay = Math.max(
+      0,
+      Math.min(sessionExpiry - Date.now(), 2_000_000_000),
     );
+    const timer = window.setTimeout(() => setExpiredAt(sessionExpiry), delay);
     return () => window.clearTimeout(timer);
-  }, [status?.unlocked, status?.expiresAt]);
+  }, [sessionExpiry]);
 
   if (status === undefined || me === undefined) {
     return <HospitalLoadingScreen hospitalName={me?.organization?.name ?? null} />;
@@ -991,7 +983,7 @@ export default function HospitalCommandCenterPage() {
   );
 
   const openView = (next: ViewKey) => {
-    setView(next);
+    setViewState({ view: next, paramView });
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 

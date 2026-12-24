@@ -6,6 +6,7 @@ import {
   audit,
   getDonorProfile,
   notifyOrganization,
+  notifyUser,
   requireOrganization,
   requireRole,
   requireText,
@@ -558,6 +559,16 @@ export const cancel = mutation({
       throw new Error("Only a booked appointment can be cancelled.");
     }
     await ctx.db.patch(appointment._id, { status: "cancelled", updatedAt: Date.now() });
+    const hospital = await ctx.db.get(appointment.organizationId);
+    await notifyUser(ctx, user._id, {
+      title: "Appointment cancelled",
+      body: `Your appointment at ${hospital?.name ?? "the hospital"} on ${formatIstDay(appointment.date)} was cancelled.`,
+      kind: "system",
+      category: "appointments",
+      link: "/community/dashboard?section=donate&tab=appointments",
+      pushTitle: "Appointment cancelled",
+      pushBody: `Your appointment at ${hospital?.name ?? "the hospital"} on ${formatIstDay(appointment.date)} was cancelled.`,
+    });
     return { ok: true };
   },
 });

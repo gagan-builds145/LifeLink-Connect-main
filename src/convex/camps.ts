@@ -3,8 +3,10 @@ import { mutation, query } from "./_generated/server";
 import {
   audit,
   getDonorProfile,
+  hasAnyRole,
   notifyUser,
   requireOrganization,
+  requirePhone,
   requireRole,
   requireStaff,
   requireText,
@@ -12,10 +14,52 @@ import {
   roleOf,
 } from "./lib/helpers";
 import { campStatusValidator, componentValidator } from "./validators";
-import { daysSince } from "../lib/blood";
+import { daysSince, HOME_VISIT_SLOTS } from "../lib/blood";
+import { locationForPincode } from "../lib/geography";
 import { queueNotification } from "./lib/messaging";
 
 const todayIso = () => new Date().toISOString().slice(0, 10);
+
+/**
+ * Validates optional camp location detail. When a valid PIN Code is given
+ * without coordinates, known PIN coordinates are stored so both the public
+ * list and the client use the same precise point.
+ */
+function parseCampLocation(args: {
+  pincode?: string;
+  latitude?: number;
+  longitude?: number;
+}): { pincode?: string; latitude?: number; longitude?: number } {
+  const pincode = args.pincode?.trim() || undefined;
+  if (pincode && !/^[1-9]\d{5}$/.test(pincode)) {
+    throw new Error("Enter a valid 6-digit PIN code for the camp, or leave it empty.");
+  }
+  const hasLatitude = args.latitude !== undefined;
+  const hasLongitude = args.longitude !== undefined;
+  if (hasLatitude !== hasLongitude) {
+    throw new Error("Enter both latitude and longitude, or leave both empty.");
+  }
+  if (hasLatitude && hasLongitude) {
+    const latitude = args.latitude as number;
+    const longitude = args.longitude as number;
+    if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90) {
+      throw new Error("Camp latitude must be between -90 and 90.");
+    }
+    if (!Number.isFinite(longitude) || longitude < -180 || longitude > 180) {
+      throw new Error("Camp longitude must be between -180 and 180.");
+    }
+    return {
+      pincode,
+      latitude: Math.round(latitude * 1e6) / 1e6,
+      longitude: Math.round(longitude * 1e6) / 1e6,
+    };
+  }
+  if (pincode) {
+    const derived = locationForPincode(pincode)?.coords;
+    if (derived) return { pincode, latitude: derived.lat, longitude: derived.lng };
+  }
+  return { pincode };
+}
 
 export const listPublic = query({
   args: { city: v.optional(v.string()) },
@@ -40,6 +84,9 @@ export const listPublic = query({
         description: c.description,
         venue: c.venue,
         city: c.city,
+        pincode: c.pincode ?? null,
+        latitude: c.latitude ?? null,
+        longitude: c.longitude ?? null,
         date: c.date,
         startTime: c.startTime,
         endTime: c.endTime,
@@ -71,6 +118,9 @@ export const listForOrg = query({
         description: c.description,
         venue: c.venue,
         city: c.city,
+        pincode: c.pincode ?? null,
+        latitude: c.latitude ?? null,
+        longitude: c.longitude ?? null,
         date: c.date,
         startTime: c.startTime,
         endTime: c.endTime,
@@ -91,6 +141,9 @@ export const createCamp = mutation({
     description: v.string(),
     venue: v.string(),
     city: v.string(),
+    pincode: v.optional(v.string()),
+    latitude: v.optional(v.number()),
+    longitude: v.optional(v.number()),
     date: v.string(),
     startTime: v.string(),
     endTime: v.string(),
@@ -115,12 +168,16 @@ export const createCamp = mutation({
     }
     const now = Date.now();
     const campCity = requireText(args.city, "City", 2, 80);
+    const location = parseCampLocation(args);
     const campId = await ctx.db.insert("bloodCamps", {
       organizationId: org._id,
       title: requireText(args.title, "Camp title", 3, 140),
       description: requireText(args.description, "Description", 10, 600),
       venue: requireText(args.venue, "Venue", 3, 200),
       city: campCity,
+      pincode: location.pincode,
+      latitude: location.latitude,
+      longitude: location.longitude,
       date: date.toISOString().slice(0, 10),
       startTime: args.startTime,
       endTime: args.endTime,
@@ -188,6 +245,65 @@ export const updateCampStatus = mutation({
   },
 });
 
+/**
+ * Adds, updates or clears a published camp's PIN Code and map coordinates.
+ * Uses the same validation and PIN-to-coordinate logic as createCamp. Only a
+ * staff account of the camp's own organization can edit it.
+ */
+export const updateCampLocation = mutation({
+  args: {
+    campId: v.id("bloodCamps"),
+    pincode: v.optional(v.union(v.string(), v.null())),
+    latitude: v.optional(v.union(v.number(), v.null())),
+    longitude: v.optional(v.union(v.number(), v.null())),
+  },
+  handler: async (ctx, args) => {
+    const user = await requireRole(ctx, ["red_cross", "blood_bank", "admin"]);
+    const org = await requireOrganization(ctx, user, ["red_cross", "blood_bank"]);
+    const camp = await ctx.db.get(args.campId);
+    if (!camp || camp.organizationId !== org._id) {
+      throw new Error("Camp not found for your organization.");
+    }
+    const location = parseCampLocation({
+      pincode: args.pincode ?? undefined,
+      latitude: args.latitude ?? undefined,
+      longitude: args.longitude ?? undefined,
+    });
+    await ctx.db.patch(camp._id, {
+      // undefined removes an optional field, so cleared inputs fall back to the
+      // city centre in the distance calculation.
+      pincode: location.pincode,
+      latitude: location.latitude,
+      longitude: location.longitude,
+      updatedAt: Date.now(),
+    });
+    const locationText = [
+      location.pincode ? `PIN ${location.pincode}` : null,
+      location.latitude !== undefined && location.longitude !== undefined
+        ? `coordinates ${location.latitude}, ${location.longitude}`
+        : null,
+    ]
+      .filter(Boolean)
+      .join(", ");
+    await audit(ctx, {
+      actor: user,
+      action: "camp.location_updated",
+      entityType: "bloodCamp",
+      entityId: String(camp._id),
+      detail: locationText
+        ? `Camp location updated: ${locationText}.`
+        : "Camp PIN Code and map coordinates cleared; city centre is used.",
+      organizationId: org._id,
+    });
+    return {
+      ok: true,
+      pincode: location.pincode ?? null,
+      latitude: location.latitude ?? null,
+      longitude: location.longitude ?? null,
+    };
+  },
+});
+
 export const registrationsForCamp = query({
   args: { campId: v.id("bloodCamps") },
   handler: async (ctx, args) => {
@@ -223,6 +339,10 @@ export const register = mutation({
   args: { campId: v.id("bloodCamps") },
   handler: async (ctx, args) => {
     const user = await requireUser(ctx);
+    // Staff and organization accounts cannot register themselves as camp donors.
+    if (!hasAnyRole(user, ["community", "donor", "member", "guardian"])) {
+      throw new Error("Only member accounts can register for a blood donation camp.");
+    }
     const camp = await ctx.db.get(args.campId);
     if (!camp) throw new Error("Camp not found.");
     if (camp.status === "cancelled" || camp.status === "completed") {
@@ -306,6 +426,94 @@ export const myRegistrations = query({
           city: camp.city,
         };
       });
+  },
+});
+
+export const requestHomeDonation = mutation({
+  args: {
+    fullName: v.string(),
+    phone: v.string(),
+    address: v.string(),
+    city: v.string(),
+    pincode: v.string(),
+    preferredDate: v.string(),
+    timeSlot: v.string(),
+    note: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const user = await requireUser(ctx);
+    if (!hasAnyRole(user, ["community", "donor", "member", "guardian"])) {
+      throw new Error("Only member accounts can request a home blood donation visit.");
+    }
+    const fullName = requireText(args.fullName, "Full name", 2, 100);
+    const phone = requirePhone(args.phone);
+    const address = requireText(args.address, "Address", 5, 300);
+    const city = requireText(args.city, "City", 2, 80);
+    const pincode = args.pincode.trim();
+    if (!/^[1-9]\d{5}$/.test(pincode)) throw new Error("Enter a valid 6-digit PIN code.");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(args.preferredDate)) {
+      throw new Error("Choose a preferred date for the home visit.");
+    }
+    if (args.preferredDate < todayIso()) throw new Error("Preferred date cannot be in the past.");
+    if (!(HOME_VISIT_SLOTS as readonly string[]).includes(args.timeSlot)) {
+      throw new Error("Choose a valid time slot.");
+    }
+    const note = args.note?.trim() ? requireText(args.note, "Note", 1, 400) : undefined;
+    const existing = await ctx.db
+      .query("homeDonationRequests")
+      .withIndex("by_user", (q) => q.eq("userId", user._id))
+      .collect();
+    if (
+      existing.some(
+        (row) =>
+          row.status === "requested" &&
+          row.preferredDate === args.preferredDate &&
+          row.timeSlot === args.timeSlot,
+      )
+    ) {
+      throw new Error("You already requested a home visit for this date and time slot.");
+    }
+    const now = Date.now();
+    const requestId = await ctx.db.insert("homeDonationRequests", {
+      userId: user._id,
+      fullName,
+      phone,
+      address,
+      city,
+      pincode,
+      preferredDate: args.preferredDate,
+      timeSlot: args.timeSlot,
+      note,
+      status: "requested",
+      createdAt: now,
+      updatedAt: now,
+    });
+    await notifyUser(ctx, user._id, {
+      title: "Home donation request received",
+      body: `Your home blood donation visit request for ${args.preferredDate} (${args.timeSlot}) was sent to coordinators. They will contact you to confirm.`,
+      kind: "camp",
+      link: "/community/dashboard?section=donate",
+    });
+    await audit(ctx, {
+      actor: user,
+      action: "camp.home.requested",
+      entityType: "homeDonationRequest",
+      entityId: String(requestId),
+      detail: `Home donation visit requested for ${args.preferredDate} (${args.timeSlot}) in ${city} (${pincode}).`,
+    });
+    return { requestId };
+  },
+});
+
+export const myHomeDonationRequests = query({
+  args: {},
+  handler: async (ctx) => {
+    const user = await requireUser(ctx);
+    const rows = await ctx.db
+      .query("homeDonationRequests")
+      .withIndex("by_user", (q) => q.eq("userId", user._id))
+      .collect();
+    return rows.sort((a, b) => b.createdAt - a.createdAt);
   },
 });
 

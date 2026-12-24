@@ -6,6 +6,7 @@ import {
   requireUser,
   roleOf,
 } from "./lib/helpers";
+import { assertMemberProfileCompleted } from "./lib/memberCompletion";
 import {
   COMPONENT_LABELS,
   STATUS_LABELS,
@@ -347,6 +348,7 @@ export const overview = query({
   args: {},
   handler: async (ctx) => {
     const user = await requireUser(ctx);
+    await assertMemberProfileCompleted(ctx, user);
     const donor = await getDonorProfile(ctx, user._id);
     const requestor = await getRequestorProfile(ctx, user._id);
 
@@ -479,6 +481,7 @@ export const activity = query({
   args: {},
   handler: async (ctx) => {
     const user = await requireUser(ctx);
+    await assertMemberProfileCompleted(ctx, user);
     const items = await collectActivity(ctx, user._id);
     return { items, generatedAt: Date.now() };
   },

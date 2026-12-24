@@ -2,7 +2,7 @@ import { LifeLinkMark } from "@/components/lifelink/Logo";
 import { Building2, ShieldCheck } from "lucide-react";
 import { useEffect, useState } from "react";
 
-export const HOSPITAL_LOADING_MESSAGES = [
+const HOSPITAL_LOADING_MESSAGES = [
   "Verifying your hospital account",
   "Loading the registered hospital profile",
   "Checking your hospital admin session",

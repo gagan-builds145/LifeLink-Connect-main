@@ -4,12 +4,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { useMutation, useQuery } from "convex/react";
-import { ArrowLeft, CheckCircle2, Eye, EyeOff, KeyRound, Loader2, Lock } from "lucide-react";
+import { ArrowLeft, CheckCircle2, Eye, EyeOff, Loader2, Lock } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
 import { toast } from "sonner";
 import { validatePassword, validatePasswordConfirmation } from "@/lib/memberValidation";
-import { cn, friendlyError } from "@/lib/utils";
+import { friendlyError } from "@/lib/utils";
 
 export default function MemberChangePasswordPage() {
   const settings = useQuery(api.members.mySettings);

@@ -54,6 +54,9 @@ export default function HospitalOnboardingPage() {
   const [completed, setCompleted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [details, setDetails] = useState<HospitalDetailsDraft>(emptyHospitalDetails);
+  const [touchedDetails, setTouchedDetails] = useState<
+    Partial<Record<keyof HospitalDetailsDraft, boolean>>
+  >({});
   const [detailErrors, setDetailErrors] = useState<HospitalDetailsErrors>({});
   const [staff, setStaff] = useState<StaffDraft[]>([]);
   const [capacity, setCapacity] = useState("250");
@@ -66,26 +69,26 @@ export default function HospitalOnboardingPage() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }, [stage, completed]);
 
-  useEffect(() => {
-    if (user?.email) {
-      setDetails((prev) => (prev.email ? prev : { ...prev, email: user.email ?? "" }));
-    }
-    if (user?.name) {
-      setDetails((prev) => (prev.adminName ? prev : { ...prev, adminName: user.name ?? "" }));
-    }
-  }, [user?.email, user?.name]);
+  const emailEdited = Boolean(touchedDetails.email || details.email);
+  const adminNameEdited = Boolean(touchedDetails.adminName || details.adminName);
+  const resolvedDetails: HospitalDetailsDraft = {
+    ...details,
+    email: emailEdited ? details.email : (user?.email ?? ""),
+    adminName: adminNameEdited ? details.adminName : (user?.name ?? ""),
+  };
 
-  const summary = buildSummary(details, staff, beds);
+  const summary = buildSummary(resolvedDetails, staff, beds);
 
   const updateDetails = (key: keyof HospitalDetailsDraft, value: string | undefined | null) => {
     setDetails((prev) => ({ ...prev, [key]: value }));
+    setTouchedDetails((prev) => ({ ...prev, [key]: true }));
     setDetailErrors((prev) => ({ ...prev, [key]: undefined }));
     setErrors([]);
   };
 
   const goNext = async () => {
     if (stage === 0) {
-      const nextErrors = validateHospitalDetails(details);
+      const nextErrors = validateHospitalDetails(resolvedDetails);
       setDetailErrors(nextErrors);
       if (Object.keys(nextErrors).length > 0) {
         setErrors(Object.values(nextErrors).filter((message): message is string => Boolean(message)));
@@ -124,7 +127,7 @@ export default function HospitalOnboardingPage() {
       return;
     }
 
-    const payload = buildRegistrationPayload(details, staff, beds, emptyOxygen(), consent);
+    const payload = buildRegistrationPayload(resolvedDetails, staff, beds, emptyOxygen(), consent);
     if (!payload) {
       setErrors(["Upload the hospital logo and select the hospital type before finishing."]);
       return;
@@ -139,8 +142,8 @@ export default function HospitalOnboardingPage() {
       });
       setResult({ orgId: created.orgId, lifeLinkId: created.lifeLinkId });
       setCompleted(true);
-      toast.success("Hospital registered", {
-        description: `${details.name.trim()} is now saved on LifeLink.`,
+      toast.success("Hospital registration submitted", {
+        description: `${resolvedDetails.name.trim()} is saved and pending LifeLink administrator verification.`,
       });
     } catch (error) {
       setErrors([friendlyError(error, "Could not register the hospital. Check the details and try again.")]);
@@ -158,9 +161,11 @@ export default function HospitalOnboardingPage() {
     setStage((current) => Math.max(0, current - 1));
   };
 
-  const continueToDashboard = () => {
-    const completedSummary: OnboardingSummary = buildSummary(details, staff, beds);
-    navigate("/hospital/command-center", { state: { summary: completedSummary } });
+  const continueToHome = () => {
+    const completedSummary: OnboardingSummary = buildSummary(resolvedDetails, staff, beds);
+    // A newly registered hospital is Pending until an administrator approves
+    // it, so the command centre is not available yet.
+    navigate("/", { state: { summary: completedSummary } });
   };
 
   return (
@@ -195,7 +200,7 @@ export default function HospitalOnboardingPage() {
                 </div>
                 <div className="hidden rounded-2xl border border-white/10 bg-white/5 px-3.5 py-3 text-[10px] text-sky-100/75 sm:block">
                   <p className="font-bold text-white">Current hospital</p>
-                  <p className="mt-0.5 max-w-[190px] truncate">{details.name.trim() || "Not entered yet"}</p>
+                  <p className="mt-0.5 max-w-[190px] truncate">{resolvedDetails.name.trim() || "Not entered yet"}</p>
                   <p className="mt-2 border-t border-white/10 pt-2">
                     {staff.length} staff · {beds.length} bed categories
                   </p>
@@ -210,7 +215,7 @@ export default function HospitalOnboardingPage() {
             <div className="mt-4">
               {stage === 0 ? (
                 <StepHospitalRegistration
-                  details={details}
+                  details={resolvedDetails}
                   errors={detailErrors}
                   onChange={updateDetails}
                 />
@@ -280,7 +285,7 @@ export default function HospitalOnboardingPage() {
             summary={summary}
             registeredOrgId={result?.orgId ?? null}
             lifeLinkId={result?.lifeLinkId ?? null}
-            onContinue={continueToDashboard}
+            onContinue={continueToHome}
             onEditStage={(nextStage) => {
               setCompleted(false);
               setStage(nextStage);

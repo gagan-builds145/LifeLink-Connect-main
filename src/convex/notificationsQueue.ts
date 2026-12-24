@@ -235,7 +235,7 @@ export const dispatchPending = internalAction({
         result = {
           status: "skipped_no_provider",
           error:
-            "Push delivery requires Firebase Cloud Messaging credentials and a registered device token; neither is configured.",
+            "Legacy push job. Web Push notifications now use the dedicated pushDeliveries outbox with VAPID authentication.",
         };
       const attempts = job.attempts + 1;
       const shouldRetry = result.status === "failed" && attempts < MAX_ATTEMPTS;

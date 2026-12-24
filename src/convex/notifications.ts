@@ -2,6 +2,15 @@ import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import { optionalUser, requireUser } from "./lib/helpers";
 
+/** Service updates keep their full history window, separate from ads. */
+const SERVICE_LIST_LIMIT = 100;
+/** Latest ads shown alongside service updates without reducing the service cap. */
+const AD_LIST_LIMIT = 24;
+
+function isAdNotification(row: { kind: string; category?: string }): boolean {
+  return row.kind === "promotion" || row.category === "promotional";
+}
+
 export const listMine = query({
   args: {},
   handler: async (ctx) => {
@@ -13,9 +22,14 @@ export const listMine = query({
       .collect();
     const isSalaryNotification = (title: string, body: string) =>
       /salary|payslip|paid via lifelink pay/i.test(`${title} ${body}`);
-    return rows
+    const sorted = rows.sort((a, b) => b.createdAt - a.createdAt);
+    const serviceRows = sorted
+      .filter((row) => !isAdNotification(row))
+      .slice(0, SERVICE_LIST_LIMIT);
+    const adRows = sorted.filter((row) => isAdNotification(row)).slice(0, AD_LIST_LIMIT);
+    // Ads have their own cap, so hourly ads never push service updates out.
+    return [...serviceRows, ...adRows]
       .sort((a, b) => b.createdAt - a.createdAt)
-      .slice(0, 100)
       .map((n) => {
         if (isSalaryNotification(n.title, n.body)) {
           return {

@@ -2,6 +2,7 @@ import { query } from "./_generated/server";
 import type { QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { getDonorProfile, requireUser } from "./lib/helpers";
+import { assertMemberProfileCompleted } from "./lib/memberCompletion";
 import { memberIdForUser } from "./lib/memberIdentity";
 import { paymentSummary, paymentView, paymentsForBill } from "./lib/family";
 
@@ -48,6 +49,7 @@ export const myHospitalBills = query({
   args: {},
   handler: async (ctx) => {
     const user = await requireUser(ctx);
+    await assertMemberProfileCompleted(ctx, user);
     const identifiers = await memberIdentifiers(ctx, user._id);
     const byId = new Map<string, Doc<"hospitalBills">>();
 
@@ -118,6 +120,7 @@ export const myHospitalReports = query({
   args: {},
   handler: async (ctx) => {
     const user = await requireUser(ctx);
+    await assertMemberProfileCompleted(ctx, user);
     const identifiers = await memberIdentifiers(ctx, user._id);
     const orgNames = new Map<string, string>();
     const organizationName = async (organizationId: Id<"organizations">) => {

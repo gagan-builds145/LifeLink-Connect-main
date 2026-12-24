@@ -5,6 +5,7 @@ import type { AppUser } from "./lib/helpers";
 import { audit, notifyUser, requireRole, requireText, requireUser } from "./lib/helpers";
 import { queueNotification } from "./lib/messaging";
 import { staffRoleOf, STAFF_ROLE_LABELS, type StaffRole } from "./lib/staff";
+import { effectiveVerificationStatus } from "../lib/verification";
 
 async function activeDoctor(ctx: QueryCtx | MutationCtx, user: AppUser) {
   const profiles = (
@@ -12,9 +13,14 @@ async function activeDoctor(ctx: QueryCtx | MutationCtx, user: AppUser) {
       .query("doctorProfiles")
       .withIndex("by_user", (q) => q.eq("userId", user._id))
       .collect()
-  ).filter((row) => staffRoleOf(row) === "doctor");
+  ).filter(
+    (row) =>
+      staffRoleOf(row) === "doctor" && effectiveVerificationStatus(row) === "approved",
+  );
   const active = profiles.find((row) => row.active) ?? profiles[0];
-  if (!active) throw new Error("No hospital has added you as a doctor yet.");
+  if (!active) {
+    throw new Error("No approved hospital has added you as a doctor yet.");
+  }
   const org = await ctx.db.get(active.hospitalOrgId);
   if (!org || org.type !== "hospital") {
     throw new Error("Your active hospital is not available.");
@@ -33,8 +39,12 @@ export const connectStaff = mutation({
       .query("doctorProfiles")
       .withIndex("by_doctor_id", (q) => q.eq("doctorId", staffId))
       .first();
-    if (!staff || staff.hospitalOrgId !== active.hospitalOrgId) {
-      throw new Error("No nurse or ward boy with that ID works at your hospital.");
+    if (
+      !staff ||
+      staff.hospitalOrgId !== active.hospitalOrgId ||
+      effectiveVerificationStatus(staff) !== "approved"
+    ) {
+      throw new Error("No approved nurse or ward boy with that ID works at your hospital.");
     }
     const role = staffRoleOf(staff);
     if (role !== "nurse" && role !== "ward_boy") {
@@ -124,8 +134,12 @@ export const sendCareInstruction = mutation({
       .query("doctorProfiles")
       .withIndex("by_doctor_id", (q) => q.eq("doctorId", staffId))
       .first();
-    if (!staff || staff.hospitalOrgId !== active.hospitalOrgId) {
-      throw new Error("No nurse or ward boy with that ID works at your hospital.");
+    if (
+      !staff ||
+      staff.hospitalOrgId !== active.hospitalOrgId ||
+      effectiveVerificationStatus(staff) !== "approved"
+    ) {
+      throw new Error("No approved nurse or ward boy with that ID works at your hospital.");
     }
     const role = staffRoleOf(staff);
     if (role !== "nurse" && role !== "ward_boy") {
@@ -198,7 +212,10 @@ export const myStaffTasks = query({
         .query("doctorProfiles")
         .withIndex("by_user", (q) => q.eq("userId", user._id))
         .collect()
-    ).filter((row) => staffRoleOf(row) !== "doctor");
+    ).filter(
+      (row) =>
+        staffRoleOf(row) !== "doctor" && effectiveVerificationStatus(row) === "approved",
+    );
     if (staffRows.length === 0) return { staffRows: [], tasks: [] };
     const tasks = await ctx.db
       .query("staffCareTasks")
@@ -250,6 +267,18 @@ export const completeStaffTask = mutation({
     const task = await ctx.db.get(args.taskId);
     if (!task || task.staffUserId !== user._id) {
       throw new Error("That task is not for your staff account.");
+    }
+    const staffRows = await ctx.db
+      .query("doctorProfiles")
+      .withIndex("by_user", (q) => q.eq("userId", user._id))
+      .collect();
+    if (
+      !staffRows.some(
+        (row) =>
+          staffRoleOf(row) !== "doctor" && effectiveVerificationStatus(row) === "approved",
+      )
+    ) {
+      throw new Error("Your staff registration is not approved.");
     }
     if (task.status === "given") return { ok: true };
     const now = Date.now();

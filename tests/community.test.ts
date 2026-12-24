@@ -55,6 +55,17 @@ async function seedCommunityUser(
       profileCompleted: true,
       createdAt: NOW,
     });
+    // These fixtures represent existing Members with an updated geographic ID.
+    if ((options.role ?? "community") === "community") {
+      await ctx.db.insert("memberIds", {
+        userId: id,
+        memberId: `MH-PUN-${Math.random().toString(36).slice(2, 7).toUpperCase().padEnd(5, "X")}`,
+        stateCode: "MH",
+        districtCode: "PUN",
+        roleAtCreation: "member",
+        createdAt: NOW,
+      });
+    }
     let donorId: Id<"donorProfiles"> | undefined;
     let requestorId: Id<"requestorProfiles"> | undefined;
     if (options.donor) {

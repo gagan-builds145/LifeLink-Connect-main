@@ -1,9 +1,10 @@
 import { api } from "@/convex/_generated/api";
+import { PushNotificationSettings } from "@/components/lifelink/PushNotificationSettings";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { useMutation, useQuery } from "convex/react";
-import { ArrowLeft, BellRing, CheckCircle2, Loader2 } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
 import { toast } from "sonner";
@@ -103,6 +104,8 @@ export default function MemberNotificationsPage() {
             ))}
           </div>
         </section>
+
+        <PushNotificationSettings />
       </div>
     </main>
   );

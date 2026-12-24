@@ -1,6 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
-import { ArrowLeft, ChevronDown } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { Link } from "react-router";
 import {
   AmbulanceIcon,
@@ -427,13 +427,13 @@ export default function MemberAboutLifeLinkPage() {
               color=""
             />
             <FeatureCard
-              title="Blood Donation"
+              title="Donation"
               description="The Blood Donation feature allows members to reserve a donation slot at a blood donation camp. Access it from the Booking section on your dashboard. Provide the required information, select an available donation slot where supported, and view your donation information."
               icon={<BloodDropIcon className="size-full" />}
               color=""
             />
             <FeatureCard
-              title="Lab Test"
+              title="Test"
               description="The Lab Test feature allows members to book home sample collection for laboratory tests. Access it from the Booking section on your dashboard. Provide the required information, submit a test booking request, and access available test-related information."
               icon={<TestTubeIcon className="size-full" />}
               color=""
@@ -459,7 +459,7 @@ export default function MemberAboutLifeLinkPage() {
               color=""
             />
             <FeatureCard
-              title="History (Blood Donations)"
+              title="History"
               description="View your available blood donation history. See records of your past blood donations and related information."
               icon={<DonationHeartIcon className="size-full" />}
               color=""
@@ -716,7 +716,7 @@ export default function MemberAboutLifeLinkPage() {
                 How do I book a blood donation slot?
               </AccordionTrigger>
               <AccordionContent className="text-[12.5px] leading-5 text-muted-foreground">
-                Go to the Booking section on your Member Dashboard and select Blood Donation.
+                Go to the Booking section on your Member Dashboard and select Donation.
                 Provide the required information, select an available donation slot where
                 supported, and submit your request. You can view your donation information
                 after submission.
@@ -728,7 +728,7 @@ export default function MemberAboutLifeLinkPage() {
                 How do I book a lab test?
               </AccordionTrigger>
               <AccordionContent className="text-[12.5px] leading-5 text-muted-foreground">
-                Go to the Booking section on your Member Dashboard and select Lab Test.
+                Go to the Booking section on your Member Dashboard and select Test.
                 Provide the required information and submit a test booking request. You can
                 access available test-related information after submission.
               </AccordionContent>

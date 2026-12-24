@@ -106,7 +106,7 @@ describe("payroll invitation security", () => {
   test("invitation expires after seven days", async () => {
     const t = convexTest(schema, modules);
     const org = await seedOrganisation(t, { orgId: "HOSP-INV-1", name: "Invite Hospital 1" });
-    const invited = await seedUser(t, { name: "Invited", email: "invited1@test.com" });
+    await seedUser(t, { name: "Invited", email: "invited1@test.com" });
     const invite = await t
       .withIdentity({ subject: org.ownerUserId })
       .mutation(api.organizationMembers.inviteMember, {
@@ -170,7 +170,7 @@ describe("payroll invitation security", () => {
   test("wrong-user acceptance is rejected", async () => {
     const t = convexTest(schema, modules);
     const org = await seedOrganisation(t, { orgId: "HOSP-INV-4", name: "Invite Hospital 4" });
-    const invited = await seedUser(t, { name: "Invited", email: "invited4@test.com" });
+    await seedUser(t, { name: "Invited", email: "invited4@test.com" });
     const other = await seedUser(t, { name: "Other", email: "other4@test.com" });
     const invite = await t
       .withIdentity({ subject: org.ownerUserId })

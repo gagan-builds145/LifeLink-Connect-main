@@ -41,14 +41,15 @@ export function RegistrationComplete({
           <div className="max-w-xl">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-teal-300/30 bg-teal-400/10 px-2.5 py-1 text-[9.5px] font-bold uppercase tracking-[0.16em] text-teal-200">
               <CheckCircle2 className="size-3" />
-              Registration complete
+              Registration submitted
             </span>
             <h2 className="mt-3 font-display text-[26px] font-extrabold leading-tight sm:text-[32px]">
-              {summary.hospitalName || "Your hospital"} is registered on LifeLink
+              {summary.hospitalName || "Your hospital"} is registered and pending verification
             </h2>
             <p className="mt-1.5 text-[11.5px] leading-5 text-sky-100/80">
-              The hospital account was saved. The four department dashboards are ready on the
-              hospital admin page, where you can view their IDs and set each password.
+              The hospital account and KPME certificate number were saved. A LifeLink administrator
+              must verify the hospital and each doctor or nurse registration before the hospital
+              workspace and department dashboards are enabled.
             </p>
             {registeredOrgId && (
               <p className="mt-2 font-mono text-[10.5px] text-teal-200">
@@ -145,14 +146,14 @@ export function RegistrationComplete({
             </dl>
           </div>
 
-          <div className="rounded-2xl border border-teal-200 bg-teal-50/60 p-3.5 text-[9.5px] leading-4 text-teal-900">
+          <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-3.5 text-[9.5px] leading-4 text-amber-900">
             <p className="flex items-center gap-1.5 font-bold">
-              <ShieldCheck className="size-3.5 text-teal-700" />
-              Department dashboards created
+              <ShieldCheck className="size-3.5 text-amber-700" />
+              Pending administrator verification
             </p>
             <p className="mt-1">
-              Administration and Billing, Laboratory, Pharmacy and Reception each have their own
-              dashboard ID. Open Hospital admin to see the IDs and set a password for each one.
+              The hospital and submitted doctor and nurse registrations stay Pending until a
+              LifeLink administrator reviews the KPME, MCR and KSNC details in the admin console.
             </p>
           </div>
         </div>
@@ -176,7 +177,7 @@ export function RegistrationComplete({
           onClick={onContinue}
           className="h-11 gap-2 bg-gradient-to-r from-sky-600 to-teal-500 px-5 text-[12px] font-bold text-white shadow-[0_16px_35px_-18px_rgba(2,132,199,0.7)] hover:from-sky-500 hover:to-teal-400"
         >
-          Continue to Hospital Command Centre
+          Back to LifeLink home
           <ArrowRight className="size-4" />
         </Button>
       </div>

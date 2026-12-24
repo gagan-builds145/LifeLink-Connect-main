@@ -311,6 +311,15 @@ export const uploadPatientDocument = mutation({
       kind: args.kind,
       createdAt: Date.now(),
     });
+    await notifyUser(ctx, donor.userId, {
+      title: "New medical report available",
+      body: "A new document was added to your LifeLink records. Open LifeLink to view it securely.",
+      kind: "system",
+      category: "lab",
+      link: "/reports",
+      pushTitle: "New medical report available",
+      pushBody: "A new document is available in your LifeLink account. Open LifeLink to view it securely.",
+    });
     await audit(ctx, {
       actor: user,
       action: "patient.document_uploaded",
@@ -1417,6 +1426,17 @@ export const rescheduleDoctorAppointment = mutation({
       throw new Error("No appointment slots are available for this doctor on this date.");
     }
     await ctx.db.patch(appointment._id, { date, time, updatedAt: Date.now() });
+    if (appointment.userId) {
+      await notifyUser(ctx, appointment.userId, {
+        title: "Appointment rescheduled",
+        body: `Your appointment with ${appointment.doctorName} at ${org.name} moved to ${date} at ${time}.`,
+        kind: "system",
+        category: "appointments",
+        link: "/community/dashboard?section=donate&tab=appointments",
+        pushTitle: "Appointment rescheduled",
+        pushBody: `Your appointment with ${appointment.doctorName} moved to ${date} at ${time}.`,
+      });
+    }
     await audit(ctx, {
       actor: user,
       action: "appointment.rescheduled",

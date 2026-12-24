@@ -1,5 +1,5 @@
 import { DashboardShell } from "@/components/lifelink/DashboardShell";
-import { usePayrollAccess } from "@/components/RequireOrgPermission";
+import { usePayrollAccess } from "@/components/payroll/payrollAccess";
 import {
   PAYROLL_ORG_TYPE_LABELS,
   PAYROLL_PERMISSION_DESCRIPTIONS,

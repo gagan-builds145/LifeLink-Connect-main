@@ -10,6 +10,7 @@ export const NOTIFICATION_KIND_LABELS = {
   camp: "Donation camp",
   ambulance: "Ambulance update",
   system: "Account & security",
+  promotion: "Offer & promotion",
 } as const;
 
 export type NotificationKind = keyof typeof NOTIFICATION_KIND_LABELS;

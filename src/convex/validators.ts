@@ -158,6 +158,7 @@ export const orgTypeValidator = v.union(
 export const orgStatusValidator = v.union(
   v.literal("pending"),
   v.literal("verified"),
+  v.literal("rejected"),
   v.literal("suspended"),
 );
 
@@ -247,6 +248,7 @@ export const notificationKindValidator = v.union(
   v.literal("camp"),
   v.literal("ambulance"),
   v.literal("system"),
+  v.literal("promotion"),
 );
 
 export const ambulanceTypeValidator = v.union(
@@ -474,6 +476,58 @@ export const notificationJobStatusValidator = v.union(
   v.literal("sent"),
   v.literal("failed"),
   v.literal("skipped_no_provider"),
+);
+
+export const pushCategoryValidator = v.union(
+  v.literal("appointments"),
+  v.literal("ambulance"),
+  v.literal("lab"),
+  v.literal("bloodDonation"),
+  v.literal("prescriptions"),
+  v.literal("bills"),
+  v.literal("hospitalStaff"),
+  v.literal("announcements"),
+  v.literal("promotional"),
+);
+
+export const pushServiceCategoryValidator = v.union(
+  v.literal("appointments"),
+  v.literal("ambulance"),
+  v.literal("lab"),
+  v.literal("bloodDonation"),
+  v.literal("prescriptions"),
+  v.literal("bills"),
+  v.literal("hospitalStaff"),
+  v.literal("announcements"),
+);
+
+export const pushDeliveryStatusValidator = v.union(
+  v.literal("queued"),
+  v.literal("accepted"),
+  v.literal("failed"),
+  v.literal("expired"),
+  v.literal("skipped"),
+);
+
+export const promoInterestValidator = v.union(
+  v.literal("insurance"),
+  v.literal("preventive_checkups"),
+  v.literal("dental_care"),
+  v.literal("health_packages"),
+  v.literal("health_coverage"),
+);
+
+export const promoFrequencyValidator = v.union(
+  v.literal("paused"),
+  v.literal("weekly_one"),
+  v.literal("weekly_two"),
+);
+
+export const promoCampaignStatusValidator = v.union(
+  v.literal("draft"),
+  v.literal("approved"),
+  v.literal("sent"),
+  v.literal("cancelled"),
 );
 
 export const donorInvitationStatusValidator = v.union(

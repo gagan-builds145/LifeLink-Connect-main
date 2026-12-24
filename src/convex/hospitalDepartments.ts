@@ -4,6 +4,7 @@ import type { MutationCtx, QueryCtx } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 import {
   audit,
+  notifyUser,
   recordSecurityEvent,
   requireRole,
   requireText,
@@ -778,6 +779,18 @@ export const uploadLabReport = mutation({
       uploadedByLabel: dashboard.name,
       createdAt: now,
     });
+    if (ownerUserId) {
+      await notifyUser(ctx, ownerUserId, {
+        title: "Lab report ready",
+        body: "Your laboratory report is ready. Open LifeLink to view your report securely.",
+        kind: "system",
+        category: "lab",
+        link: "/reports",
+        pushTitle: "Lab report ready",
+        pushBody:
+          "Your laboratory report is ready. Open LifeLink to view your report securely.",
+      });
+    }
     await auditDepartmentAction(ctx, {
       organizationId: org._id,
       action: "hospital_lab.report_uploaded",
@@ -1238,7 +1251,7 @@ export const receptionBoard = query({
     }
     // Admissions without a matching ward still occupy a bed somewhere; fill
     // remaining capacity so total, occupied and available stay consistent.
-    for (const _admission of unassigned) {
+    for (let index = 0; index < unassigned.length; index += 1) {
       const fallback = categories.find(
         (category) => category.occupied < category.total,
       );

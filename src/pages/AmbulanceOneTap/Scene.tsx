@@ -1,6 +1,4 @@
-import { motion, useReducedMotion } from "framer-motion";
 import { Siren } from "lucide-react";
-import { cn } from "@/lib/utils";
 
 export function SirenAmbulance({ moving }: { moving: boolean }) {
   return (

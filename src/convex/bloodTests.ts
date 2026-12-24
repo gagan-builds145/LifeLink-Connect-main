@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import { audit, nextSequentialId, notifyUser, requireText, requireUser } from "./lib/helpers";
+import { assertMemberProfileCompleted } from "./lib/memberCompletion";
 import { memberIdForUser } from "./lib/memberIdentity";
 import { istNowParts, validYmd } from "./lib/hospitalAdmin";
 import { normalizeIndianPhone } from "../lib/memberValidation";
@@ -41,6 +42,7 @@ export const myBookings = query({
   args: {},
   handler: async (ctx) => {
     const user = await requireUser(ctx);
+    await assertMemberProfileCompleted(ctx, user);
     const rows = await ctx.db
       .query("bloodTestBookings")
       .withIndex("by_user", (q) => q.eq("userId", user._id))
@@ -63,6 +65,7 @@ export const bookHomeCollection = mutation({
   },
   handler: async (ctx, args) => {
     const user = await requireUser(ctx);
+    await assertMemberProfileCompleted(ctx, user);
     const memberId = await memberIdForUser(ctx, user._id);
     if (!memberId) {
       throw new Error("Complete your Member profile before booking a home sample collection.");
@@ -152,6 +155,7 @@ export const cancelBooking = mutation({
   args: { bookingId: v.id("bloodTestBookings") },
   handler: async (ctx, args) => {
     const user = await requireUser(ctx);
+    await assertMemberProfileCompleted(ctx, user);
     const booking = await ctx.db.get(args.bookingId);
     if (!booking || booking.userId !== user._id) {
       throw new Error("That booking was not found for your account.");

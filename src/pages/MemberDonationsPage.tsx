@@ -6,7 +6,7 @@ import { ArrowLeft, CalendarHeart, Droplets, HeartPulse, Loader2, MapPin } from 
 import { Link } from "react-router";
 
 function formatDay(value: string) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return value;
   const date = new Date(`${value}T00:00:00`);
   if (Number.isNaN(date.getTime())) return value;
   return date.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
@@ -25,13 +25,19 @@ export default function MemberDonationsPage() {
             <ArrowLeft className="size-3.5" /> Back to home
           </Link>
         </Button>
-        <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-rose-700">History</p>
-        <h1 className="mt-1 font-display text-2xl font-extrabold tracking-tight text-slate-900">
-          Donation History
-        </h1>
-        <p className="mt-1 text-[12px] leading-5 text-slate-600">
-          Blood donations recorded for your account by authorised blood banks and camps.
-        </p>
+
+        <div className="relative overflow-hidden rounded-3xl border border-rose-100 bg-gradient-to-br from-rose-50 via-white to-sky-50 p-5 shadow-[0_18px_55px_rgba(13,116,144,0.08)] sm:p-7">
+          <div aria-hidden className="pointer-events-none absolute -right-12 -top-12 size-44 rounded-full bg-rose-100/40 blur-3xl" />
+          <div className="relative">
+            <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-rose-700">History</p>
+            <h1 className="mt-1 font-display text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
+              Donation History
+            </h1>
+            <p className="mt-1 text-[12px] leading-5 text-slate-600">
+              Blood donations recorded for your account by authorised blood banks and camps.
+            </p>
+          </div>
+        </div>
 
         {loading ? (
           <div className="mt-6 flex items-center gap-2 rounded-2xl border border-sky-100 bg-white p-5 text-[12px] text-slate-500">
@@ -41,7 +47,7 @@ export default function MemberDonationsPage() {
           <div className="mt-6 space-y-6">
             <section aria-label="Recorded donations">
               {donations.donations.length === 0 ? (
-                <div className="rounded-3xl border border-dashed border-rose-200 bg-white p-8 text-center">
+                <div className="rounded-3xl border border-dashed border-rose-200 bg-white p-8 text-center shadow-sm">
                   <HeartPulse className="mx-auto size-8 text-rose-400" />
                   <h2 className="mt-3 font-display text-lg font-bold text-slate-900">
                     No blood donations recorded yet
@@ -58,14 +64,14 @@ export default function MemberDonationsPage() {
                 </div>
               ) : (
                 <>
-                  <div className="mb-3 grid grid-cols-2 gap-3 sm:max-w-sm">
-                    <div className="rounded-2xl border border-rose-100 bg-white p-3">
+                  <div className="grid grid-cols-2 gap-3 sm:max-w-sm">
+                    <div className="rounded-2xl border border-rose-100 bg-white p-3 shadow-sm">
                       <p className="text-[10.5px] text-slate-500">Recorded donations</p>
                       <p className="mt-0.5 text-[18px] font-extrabold text-slate-900">
                         {donations.donations.length}
                       </p>
                     </div>
-                    <div className="rounded-2xl border border-rose-100 bg-white p-3">
+                    <div className="rounded-2xl border border-rose-100 bg-white p-3 shadow-sm">
                       <p className="text-[10.5px] text-slate-500">Total units</p>
                       <p className="mt-0.5 text-[18px] font-extrabold text-slate-900">
                         {donations.totalUnits}
@@ -76,7 +82,7 @@ export default function MemberDonationsPage() {
                     {donations.donations.map((donation) => (
                       <article
                         key={String(donation._id)}
-                        className="rounded-2xl border border-sky-100 bg-white p-4 shadow-[0_2px_10px_rgba(15,23,42,0.04)]"
+                        className="rounded-2xl border border-sky-100 bg-white p-4 shadow-[0_2px_10px_rgba(15,23,42,0.04)] transition hover:shadow-[0_8px_24px_rgba(14,116,144,0.08)]"
                       >
                         <div className="flex flex-wrap items-start justify-between gap-3">
                           <div>
@@ -123,7 +129,7 @@ export default function MemberDonationsPage() {
                   {registrations.map((registration) => (
                     <article
                       key={String(registration._id)}
-                      className="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-sky-100 bg-white p-4"
+                      className="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-sky-100 bg-white p-4 shadow-sm transition hover:shadow-md"
                     >
                       <div>
                         <h3 className="text-[13px] font-bold text-slate-900">{registration.title}</h3>

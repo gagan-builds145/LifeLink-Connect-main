@@ -110,6 +110,8 @@ export const CITY_COORDS: Record<string, { lat: number; lng: number }> = {
 
 export const CITIES = Object.keys(CITY_COORDS).sort();
 
+export const HOME_VISIT_SLOTS = ["09:00-12:00", "12:00-16:00", "16:00-20:00"] as const;
+
 /**
  * State grouping for the cities LifeLink serves. Blood search starts inside a
  * single city and only widens to the state or the whole country for an

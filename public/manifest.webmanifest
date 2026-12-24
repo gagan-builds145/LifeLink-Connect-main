@@ -1,11 +1,16 @@
 {
-  "name": "LifeLink — Smart Blood Donation Management",
+  "id": "/",
+  "name": "LifeLink",
   "short_name": "LifeLink",
-  "description": "Donate Blood, Save Lives. Every Second Matters. A verified blood donation and emergency matching network.",
+  "description": "LifeLink connects Members, donors, hospitals and blood banks for appointments, ambulances, lab reports, blood donation and health records.",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
-  "background_color": "#fbfaf8",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "any",
+  "background_color": "#ffffff",
   "theme_color": "#b21f34",
+  "categories": ["health", "medical", "productivity"],
   "icons": [
     {
       "src": "/icons/icon-192.png",

@@ -6,7 +6,6 @@ import { audit, requireUser } from "./lib/helpers";
 import {
   daysInclusive,
   istNowParts,
-  requireHospitalAdmin,
   requireHospitalPayrollAccess,
   validYmd,
 } from "./lib/hospitalAdmin";
@@ -18,6 +17,11 @@ import {
   salaryBreakdown,
   type PayrollFeatures,
 } from "../lib/payroll";
+import {
+  normalizeCertificateNumber,
+  requiresStaffRegistration,
+  validateStaffRegistrationNumber,
+} from "../lib/verification";
 
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 const DAY_MS = 86_400_000;
@@ -115,6 +119,8 @@ export const updateStaffProfile = mutation({
     achievements: v.optional(v.string()),
     annualSalary: v.optional(v.number()),
     employeeTypeKey: v.optional(v.string()),
+    /** MCR or KSNC registration number; corrected values re-enter review. */
+    registrationNumber: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const { user, org } = await requireHospitalPayrollAccess(
@@ -171,6 +177,36 @@ export const updateStaffProfile = mutation({
         throw new Error("Annual salary must be between 0 and 10,00,00,000.");
       }
       patch.annualSalary = args.annualSalary > 0 ? Math.round(args.annualSalary) : undefined;
+    }
+    if (args.registrationNumber !== undefined) {
+      const role = staffRoleOf(row);
+      if (!requiresStaffRegistration(role)) {
+        throw new Error("Registration numbers apply only to doctors and nurses.");
+      }
+      const credential = validateStaffRegistrationNumber(role, args.registrationNumber);
+      if (!credential.ok) throw new Error(credential.error);
+      const allProfiles = await ctx.db.query("doctorProfiles").collect();
+      const duplicate = allProfiles.find(
+        (profile) =>
+          profile._id !== row._id &&
+          profile.userId !== row.userId &&
+          staffRoleOf(profile) === role &&
+          normalizeCertificateNumber(profile.registrationNumber) === credential.normalized,
+      );
+      if (duplicate) {
+        const code = role === "doctor" ? "MCR" : "KSNC";
+        throw new Error(
+          `This ${code} registration number is already registered to another ${role}.`,
+        );
+      }
+      patch.registrationNumber = credential.value;
+      // A corrected application after rejection goes back to the admin queue.
+      if (row.verificationStatus === "rejected") {
+        patch.verificationStatus = "pending";
+        patch.rejectionReason = undefined;
+        patch.reviewedAt = undefined;
+        patch.reviewedByUserId = undefined;
+      }
     }
     if (args.employeeTypeKey !== undefined) {
       const key = args.employeeTypeKey.trim();

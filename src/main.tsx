@@ -2,8 +2,11 @@ import '@vly-ai/integrations';
 import { Toaster } from "@/components/ui/sonner";
 import { RequireAuth } from "@/components/RequireAuth";
 import { SectionErrorBoundary } from "@/components/lifelink/SectionErrorBoundary";
+import PwaInstallPrompt from "@/components/lifelink/PwaInstallPrompt";
+import { initPwaInstallCapture, registerServiceWorker } from "@/lib/pwa";
 import { RequireRole } from "@/components/lifelink/RequireRole";
 import { RequireOrgPermission } from "@/components/RequireOrgPermission";
+import { MemberCompletionGate } from "@/components/lifelink/MemberCompletionGate";
 import { VlyToolbar } from "../vly-toolbar-readonly.tsx";
 import { ConvexAuthProvider } from "@convex-dev/auth/react";
 import { ConvexReactClient } from "convex/react";
@@ -15,6 +18,11 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router";
 import "./index.css";
 
+// PWA capture and service worker registration start before React renders, so
+// an early install prompt event is not missed and push clicks can open routes.
+initPwaInstallCapture();
+void registerServiceWorker();
+
 // Lazy load route components for better code splitting
 const Landing = lazy(() => import("./pages/Landing.tsx"));
 const AuthPage = lazy(() => import("./pages/Auth.tsx"));
@@ -22,6 +30,7 @@ const ForgotPassword = lazy(() => import("./pages/ForgotPassword.tsx"));
 const SignupRole = lazy(() => import("./pages/SignupRole.tsx"));
 const SignupDonor = lazy(() => import("./pages/signup/SignupDonor.tsx"));
 const MemberPhotoPage = lazy(() => import("./pages/signup/MemberPhotoPage.tsx"));
+const CompleteProfilePage = lazy(() => import("./pages/CompleteProfilePage.tsx"));
 const MemberSettingsPage = lazy(() => import("./pages/MemberSettingsPage.tsx"));
 const MemberChangePasswordPage = lazy(() => import("./pages/MemberChangePasswordPage.tsx"));
 const MemberChangeEmailPage = lazy(() => import("./pages/MemberChangeEmailPage.tsx"));
@@ -34,6 +43,8 @@ const MemberBillsPage = lazy(() => import("./pages/MemberBillsPage.tsx"));
 const MemberReportsPage = lazy(() => import("./pages/MemberReportsPage.tsx"));
 const MemberDonationsPage = lazy(() => import("./pages/MemberDonationsPage.tsx"));
 const MemberBloodTestsPage = lazy(() => import("./pages/MemberBloodTestsPage.tsx"));
+const AppointmentDiscoveryPage = lazy(() => import("./pages/AppointmentDiscoveryPage.tsx"));
+const LilyPage = lazy(() => import("./pages/LilyPage.tsx"));
 const SignupRequestor = lazy(() => import("./pages/signup/SignupRequestor.tsx"));
 const SignupRedCross = lazy(() => import("./pages/signup/SignupRedCross.tsx"));
 const SignupGuardian = lazy(() => import("./pages/signup/SignupGuardian.tsx"));
@@ -60,6 +71,8 @@ const RequestDetail = lazy(() => import("./pages/RequestDetail.tsx"));
 const SupplyCommand = lazy(() => import("./pages/SupplyCommand.tsx"));
 const DroneOps = lazy(() => import("./pages/DroneOps.tsx"));
 const AdminConsole = lazy(() => import("./pages/AdminConsole.tsx"));
+const AdminPromotionsPage = lazy(() => import("./pages/AdminPromotionsPage.tsx"));
+const OffersPage = lazy(() => import("./pages/OffersPage.tsx"));
 const BloodSearch = lazy(() => import("./pages/BloodSearch.tsx"));
 const DonationCamps = lazy(() => import("./pages/DonationCamps.tsx"));
 const Privacy = lazy(() => import("./pages/Privacy.tsx"));
@@ -75,7 +88,7 @@ const NotFound = lazy(() => import("./pages/NotFound.tsx"));
  * load" card, with a retry, instead of the global error screen, and starts
  * fresh whenever the route changes.
  */
-function WorkspaceBoundary({
+export function WorkspaceBoundary({
   label,
   children,
 }: {
@@ -103,7 +116,7 @@ function WorkspaceBoundary({
  * everyone else, including a sign-up that has not chosen a role yet, sees the
  * public page.
  */
-function HomeRoute() {
+export function HomeRoute() {
   const { isLoading, isAuthenticated, user } = useAuth();
   const location = useLocation();
   const decision = resolveHomeRoute({
@@ -121,7 +134,7 @@ function HomeRoute() {
   return <Navigate to={decision.to} replace />;
 }
 
-function RouteLoading() {
+export function RouteLoading() {
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-background">
       <div
@@ -280,7 +293,7 @@ class RootErrorBoundary extends React.Component<
 
 const convex = new ConvexReactClient(import.meta.env.VITE_CONVEX_URL as string);
 
-function RouteSyncer() {
+export function RouteSyncer() {
   const location = useLocation();
 
   useEffect(() => {
@@ -312,7 +325,7 @@ function RouteSyncer() {
  * Resets the root error boundary after in-app navigation so a failure on one
  * route (or a one-off load glitch) does not block every other page.
  */
-function BoundaryRouteWatcher() {
+export function BoundaryRouteWatcher() {
   const location = useLocation();
   const resetBoundary = useContext(BoundaryResetContext);
   useEffect(() => {
@@ -331,6 +344,7 @@ createRoot(document.getElementById("root")!).render(
         <BrowserRouter>
           <RouteSyncer />
           <BoundaryRouteWatcher />
+          <MemberCompletionGate>
           <Suspense fallback={<RouteLoading />}>
             <Routes>
               <Route path="/" element={<HomeRoute />} />
@@ -345,6 +359,21 @@ createRoot(document.getElementById("root")!).render(
               <Route path="/signup/donor" element={<Navigate to="/signup/member" replace />} />
               <Route path="/signup/member" element={<SignupDonor />} />
               <Route path="/signup/member/photo" element={<MemberPhotoPage />} />
+              {/* Mandatory one-time location setup for eligible legacy Members. */}
+              <Route
+                path="/complete-profile"
+                element={
+                  <RequireAuth
+                    redirectImmediately
+                    title="Sign in to complete your Member profile"
+                    description="Please provide your location details to generate your LifeLink Member ID and continue."
+                  >
+                    <RequireRole roles={["community", "donor", "requestor", "member"]}>
+                      <CompleteProfilePage />
+                    </RequireRole>
+                  </RequireAuth>
+                }
+              />
               <Route
                 path="/settings"
                 element={
@@ -676,6 +705,58 @@ createRoot(document.getElementById("root")!).render(
                   </RequireAuth>
                 }
               />
+                            <Route
+                path="/lily"
+                element={
+                  <RequireAuth
+                    redirectImmediately
+                    title="Sign in to open Lily"
+                    description="Lily AI assistant is available to signed-in Members."
+                  >
+                    <RequireRole
+                      roles={[
+                        "community",
+                        "donor",
+                        "requestor",
+                        "member",
+                        "doctor",
+                        "nurse",
+                        "ward_boy",
+                        "guardian",
+                      ]}
+                    >
+                      <WorkspaceBoundary label="Lily assistant">
+                        <LilyPage />
+                      </WorkspaceBoundary>
+                    </RequireRole>
+                  </RequireAuth>
+                }
+              />
+              <Route path="/appointments" element={
+                  <RequireAuth
+                    redirectImmediately
+                    title="Sign in to book an appointment"
+                    description="Smart appointment discovery and Lily are available to signed-in Members."
+                  >
+                    <RequireRole
+                      roles={[
+                        "community",
+                        "donor",
+                        "requestor",
+                        "member",
+                        "doctor",
+                        "nurse",
+                        "ward_boy",
+                        "guardian",
+                      ]}
+                    >
+                      <WorkspaceBoundary label="Appointment discovery">
+                        <AppointmentDiscoveryPage />
+                      </WorkspaceBoundary>
+                    </RequireRole>
+                  </RequireAuth>
+                }
+              />
               <Route path="/signup/requestor" element={<SignupRequestor />} />
               <Route path="/signup/red-cross" element={<SignupRedCross />} />
               <Route path="/signup/hospital" element={<Navigate to="/hospital/onboarding" replace />} />
@@ -864,6 +945,22 @@ createRoot(document.getElementById("root")!).render(
                 }
               />
               <Route
+                path="/admin/promotions"
+                element={
+                  <RequireAuth
+                    redirectImmediately
+                    title="Administrator sign-in required"
+                    description="Promotional notification campaigns are managed only by system administrators."
+                  >
+                    <RequireRole roles={["admin"]}>
+                      <WorkspaceBoundary label="Promotional campaigns">
+                        <AdminPromotionsPage />
+                      </WorkspaceBoundary>
+                    </RequireRole>
+                  </RequireAuth>
+                }
+              />
+              <Route
                 path="/admin/dashboard"
                 element={
                   <RequireAuth
@@ -1011,12 +1108,15 @@ createRoot(document.getElementById("root")!).render(
               {/* Public-safe pages */}
               <Route path="/blood-search" element={<BloodSearch />} />
               <Route path="/donation-camps" element={<DonationCamps />} />
+              <Route path="/offers" element={<OffersPage />} />
               <Route path="/privacy" element={<Privacy />} />
               <Route path="/terms" element={<Terms />} />
               <Route path="*" element={<NotFound />} />
             </Routes>
           </Suspense>
+          </MemberCompletionGate>
         </BrowserRouter>
+        <PwaInstallPrompt />
         <Toaster position="top-right" richColors closeButton />
       </ConvexAuthProvider>
     </RootErrorBoundary>

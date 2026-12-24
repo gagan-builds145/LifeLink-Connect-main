@@ -12,6 +12,7 @@ const modules = {
   "./_generated/api.js": () => import("../src/convex/_generated/api"),
   "./_generated/server.js": () => import("../src/convex/_generated/server"),
   "./doctors.ts": () => import("../src/convex/doctors"),
+  "./adminManagement.ts": () => import("../src/convex/adminManagement"),
   "./hospitalBeds.ts": () => import("../src/convex/hospitalBeds"),
   "./lib/helpers.ts": () => import("../src/convex/lib/helpers"),
   "./lib/hospitalAdmin.ts": () => import("../src/convex/lib/hospitalAdmin"),
@@ -78,6 +79,36 @@ async function unlockAdmin(t: TestApp, userId: Awaited<ReturnType<typeof seedHos
 }
 
 /** An ordinary donor account that a hospital will add as a doctor. */
+async function seedAdmin(t: TestApp) {
+  return await t.run(async (ctx) =>
+    await ctx.db.insert("users", {
+      name: "LifeLink Verifier",
+      email: "verifier@doctors.test",
+      role: "admin",
+      roles: ["admin"],
+      profileCompleted: true,
+      createdAt: NOW,
+    }),
+  );
+}
+
+/** Approves a pending clinical staff profile through the real admin mutation. */
+async function approveProfile(t: TestApp, adminId: Awaited<ReturnType<typeof seedAdmin>>, doctorId: string) {
+  const profile = await t.run(async (ctx) =>
+    await ctx.db
+      .query("doctorProfiles")
+      .withIndex("by_doctor_id", (q) => q.eq("doctorId", doctorId))
+      .first(),
+  );
+  if (!profile) throw new Error(`No staff profile found for ${doctorId}`);
+  await t
+    .withIdentity({ subject: adminId })
+    .mutation(api.adminManagement.reviewStaffApplication, {
+      doctorProfileId: profile._id,
+      decision: "approve",
+    });
+}
+
 async function seedDoctorAccount(t: TestApp, email: string, donorId: string) {
   return await t.run(async (ctx) => {
     const userId = await ctx.db.insert("users", {
@@ -117,12 +148,19 @@ describe("doctor role added by a hospital", () => {
     await unlockAdmin(t, staffId);
     const doctorId = await seedDoctorAccount(t, "meera@doctors.test", "LL-D-2001");
 
+    const adminId = await seedAdmin(t);
     const added = await t.withIdentity({ subject: staffId }).mutation(api.doctors.addDoctor, {
       email: "Meera@Doctors.test",
       donorId: "ll-d-2001",
+      registrationNumber: "MCR-KA-44821",
     });
     expect(added.doctorId).toBe("RUB-DOC-0001");
     expect(added.alreadyAdded).toBe(false);
+
+    // New doctors stay pending until an administrator verifies the MCR number.
+    const pendingUser = await t.run(async (ctx) => await ctx.db.get(doctorId));
+    expect(pendingUser?.roles ?? []).not.toContain("doctor");
+    await approveProfile(t, adminId, added.doctorId);
 
     const user = await t.run(async (ctx) => await ctx.db.get(doctorId));
     expect(user?.roles).toContain("doctor");
@@ -138,6 +176,7 @@ describe("doctor role added by a hospital", () => {
     const again = await t.withIdentity({ subject: staffId }).mutation(api.doctors.addDoctor, {
       email: "meera@doctors.test",
       donorId: "LL-D-2001",
+      registrationNumber: "MCR-KA-44821",
     });
     expect(again).toEqual({ doctorId: "RUB-DOC-0001", alreadyAdded: true });
   });
@@ -150,17 +189,22 @@ describe("doctor role added by a hospital", () => {
     await unlockAdmin(t, second);
     const doctorUser = await seedDoctorAccount(t, "meera@doctors.test", "LL-D-2001");
 
-    await t.withIdentity({ subject: first }).mutation(api.doctors.addDoctor, {
+    const adminId = await seedAdmin(t);
+    const firstAdded = await t.withIdentity({ subject: first }).mutation(api.doctors.addDoctor, {
       email: "meera@doctors.test",
       donorId: "LL-D-2001",
+      registrationNumber: "MCR-KA-44821",
     });
     const secondAdded = await t
       .withIdentity({ subject: second })
       .mutation(api.doctors.addDoctor, {
         email: "meera@doctors.test",
         donorId: "LL-D-2001",
+        registrationNumber: "MCR-KA-44821",
       });
     expect(secondAdded.doctorId).toBe("ADI-DOC-0001");
+    await approveProfile(t, adminId, firstAdded.doctorId);
+    await approveProfile(t, adminId, secondAdded.doctorId);
 
     const before = await t.withIdentity({ subject: doctorUser }).query(api.doctors.myDoctors, {});
     expect(before.hospitals).toHaveLength(2);
@@ -189,6 +233,7 @@ describe("doctor role added by a hospital", () => {
       t.withIdentity({ subject: doctorUser }).mutation(api.doctors.addDoctor, {
         email: "meera@doctors.test",
         donorId: "LL-D-2001",
+        registrationNumber: "MCR-KA-44821",
       }),
     ).rejects.toThrow(/not authorized/);
 
@@ -196,6 +241,7 @@ describe("doctor role added by a hospital", () => {
       t.withIdentity({ subject: staffId }).mutation(api.doctors.addDoctor, {
         email: "nobody@doctors.test",
         donorId: "LL-D-2001",
+        registrationNumber: "MCR-KA-44821",
       }),
     ).rejects.toThrow(/No account uses that email/);
 
@@ -203,6 +249,7 @@ describe("doctor role added by a hospital", () => {
       t.withIdentity({ subject: staffId }).mutation(api.doctors.addDoctor, {
         email: "meera@doctors.test",
         donorId: "LL-D-9999",
+        registrationNumber: "MCR-KA-44821",
       }),
     ).rejects.toThrow(/No donor/);
 
@@ -211,6 +258,7 @@ describe("doctor role added by a hospital", () => {
       t.withIdentity({ subject: staffId }).mutation(api.doctors.addDoctor, {
         email: "meera@doctors.test",
         donorId: "LL-D-2002",
+        registrationNumber: "MCR-KA-44821",
       }),
     ).rejects.toThrow(/different account/);
 
@@ -218,6 +266,7 @@ describe("doctor role added by a hospital", () => {
     await t.withIdentity({ subject: staffId }).mutation(api.doctors.addDoctor, {
       email: "meera@doctors.test",
       donorId: "LL-D-2001",
+      registrationNumber: "MCR-KA-44821",
     });
     const otherRows = await t.run(async (ctx) => await ctx.db.query("doctorProfiles").collect());
     expect(otherRows).toHaveLength(1);
@@ -241,6 +290,7 @@ describe("doctor role added by a hospital", () => {
       email: "nurse@doctors.test",
       donorId: "LL-D-2003",
       staffRole: "nurse",
+      registrationNumber: "KSNC-77120",
     });
     expect(nurse.doctorId).toBe("RUB-NUR-0001");
 
@@ -263,8 +313,11 @@ describe("doctor role added by a hospital", () => {
     const doctor = await t.withIdentity({ subject: staffId }).mutation(api.doctors.addDoctor, {
       email: "meera@doctors.test",
       donorId: "LL-D-2001",
+      registrationNumber: "MCR-KA-44821",
     });
     expect(doctor.doctorId).toBe("RUB-DOC-0001");
+    const adminId = await seedAdmin(t);
+    await approveProfile(t, adminId, doctor.doctorId);
 
     // Non-doctors do not get the Doctor workspace (and its prescribing access).
     for (const userId of [nurseUser, compounderUser, wardBoyUser]) {
@@ -281,6 +334,7 @@ describe("doctor role added by a hospital", () => {
       email: "nurse@doctors.test",
       donorId: "LL-D-2003",
       staffRole: "nurse",
+      registrationNumber: "KSNC-77120",
     });
     expect(again).toEqual({ doctorId: "RUB-NUR-0001", alreadyAdded: true });
     await expect(
@@ -288,6 +342,7 @@ describe("doctor role added by a hospital", () => {
         email: "nurse@doctors.test",
         donorId: "LL-D-2003",
         staffRole: "doctor",
+        registrationNumber: "MCR-KA-90001",
       }),
     ).rejects.toThrow(/already on this hospital's list as a nurse/);
 

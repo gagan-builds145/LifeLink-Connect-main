@@ -1,7 +1,6 @@
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { formatRelative } from "@/lib/blood";
-import { toast } from "sonner";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -165,7 +164,8 @@ export function AmbulanceOneTap() {
     if (started.current || mine === undefined) return;
     started.current = true;
     if (activeExisting || coords) return;
-    acquire();
+    // Run after paint so the effect itself does not set state synchronously.
+    queueMicrotask(() => acquire());
   }, [acquire, activeExisting, coords, mine]);
 
   const requestAmbulance = async () => {

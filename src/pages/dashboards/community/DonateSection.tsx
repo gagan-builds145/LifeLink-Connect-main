@@ -47,11 +47,15 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   COMPONENT_LABELS,
   CITIES,
+  HOME_VISIT_SLOTS,
+  cityCoords,
   formatDate,
   formatDateTime,
   formatRelative,
+  haversineKm,
   type Component,
 } from "@/lib/blood";
+import { campCoordinates, locationForPincode } from "@/lib/geography";
 import { friendlyError } from "@/lib/utils";
 import { useMutation, useQuery } from "convex/react";
 import {
@@ -65,7 +69,9 @@ import {
   HeartHandshake,
   HeartPulse,
   History,
+  Home,
   Loader2,
+  LocateFixed,
   MapPin,
   Phone,
   Search,
@@ -74,7 +80,7 @@ import {
   Sparkles,
   Users,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import type { SectionKey } from "../CommunityDashboard";
@@ -105,8 +111,12 @@ type CampRow = {
   endTime: string;
   venue: string;
   city: string;
+  pincode?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
   capacity: number;
   registered: number;
+  distanceKm?: number | null;
 };
 
 function CampsGrid({
@@ -164,6 +174,14 @@ function CampsGrid({
               <p className="flex items-center gap-1.5">
                 <MapPin className="size-3" /> {camp.venue}, {camp.city}
               </p>
+              {camp.distanceKm != null && (
+                <p className="flex items-center gap-1.5 font-semibold text-rose-700">
+                  <LocateFixed className="size-3" />
+                  {camp.distanceKm < 1
+                    ? "Under 1 km from you"
+                    : `${camp.distanceKm.toFixed(1)} km from you`}
+                </p>
+              )}
               <p className="flex items-center gap-1.5">
                 <Users className="size-3" /> {camp.registered}/{camp.capacity} registered
               </p>
@@ -243,7 +261,7 @@ export function DonateSection({
   const preselectHospital = searchParams.get("hospital") ?? undefined;
   const [tab, setTab] = useState<DonateTab>(() => {
     const requested = searchParams.get("tab");
-    return TABS.some((item) => item.key === requested) ? (requested as DonateTab) : "home";
+    return TABS.some((item) => item.key === requested) ? (requested as DonateTab) : "camps";
   });
   const [consentHours, setConsentHours] = useState(24);
   const [consentBusy, setConsentBusy] = useState(false);
@@ -265,6 +283,24 @@ export function DonateSection({
     preferredCenter: string;
     shareContact: boolean;
   } | null>(null);
+  const [geo, setGeo] = useState<{ lat: number; lng: number } | null>(null);
+  const [geoState, setGeoState] = useState<"asking" | "on" | "off" | "unsupported">("asking");
+  const [geoAttempt, setGeoAttempt] = useState(0);
+  const [pinOverride, setPinOverride] = useState<string | null>(null);
+  const [pinDraft, setPinDraft] = useState<string | null>(null);
+  const [homeOpen, setHomeOpen] = useState(false);
+  const [homeBusy, setHomeBusy] = useState(false);
+  const [homeError, setHomeError] = useState<string | null>(null);
+  const [homeDraft, setHomeDraft] = useState<{
+    fullName: string;
+    phone: string;
+    address: string;
+    city: string;
+    pincode: string;
+    preferredDate: string;
+    timeSlot: string;
+    note: string;
+  } | null>(null);
 
   const me = useQuery(api.profiles.me);
   const summary = useQuery(api.donors.summary);
@@ -274,6 +310,7 @@ export function DonateSection({
   const registrations = useQuery(api.camps.myRegistrations);
   const invitations = useQuery(api.donorFallback.myInvitations);
   const locationConsent = useQuery(api.donorFallback.myConsent);
+  const homeRequests = useQuery(api.camps.myHomeDonationRequests);
 
   const setAvailability = useMutation(api.profiles.setAvailability);
   const updateProfile = useMutation(api.profiles.updateDonorProfile);
@@ -282,6 +319,7 @@ export function DonateSection({
   const cancelCamp = useMutation(api.camps.cancelRegistration);
   const setLocationConsent = useMutation(api.donorFallback.setLocationConsent);
   const respondToInvitation = useMutation(api.donorFallback.respond);
+  const requestHomeDonation = useMutation(api.camps.requestHomeDonation);
 
   const profileForm = profileDraft ?? {
     phone: donor?.phone ?? "",
@@ -311,6 +349,141 @@ export function DonateSection({
   const guidance = summary?.guidance ?? donationsData?.guidance;
   const eligibilityPct = guidance?.status === "ok" ? 100 : guidance?.status === "wait" ? 55 : 30;
 
+  const profilePin = me?.memberProfile?.pincode ?? donor?.pincode ?? "";
+  const activePin = pinOverride ?? profilePin;
+  const pinInputValue = pinDraft ?? activePin;
+  const pinLocation = useMemo(() => locationForPincode(activePin), [activePin]);
+  const pinEdited = pinOverride != null && pinOverride !== profilePin;
+
+  useEffect(() => {
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      setGeoState("unsupported");
+      return;
+    }
+    let cancelled = false;
+    setGeoState("asking");
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        if (cancelled) return;
+        setGeo({ lat: position.coords.latitude, lng: position.coords.longitude });
+        setGeoState("on");
+      },
+      () => {
+        if (!cancelled) setGeoState("off");
+      },
+      { enableHighAccuracy: false, timeout: 8000, maximumAge: 300_000 },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [geoAttempt]);
+
+  // Live location is used first. An edited PIN code overrides it so a Member
+  // can also look near another entered PIN. The profile PIN stays the fallback.
+  const userPoint = pinEdited
+    ? pinLocation?.coords ?? null
+    : geo ?? pinLocation?.coords ?? cityCoords(donor?.city) ?? null;
+  const usingLiveLocation = geoState === "on" && !pinEdited && geo != null;
+
+  const nearbyCamps = useMemo(() => {
+    const rows = (camps ?? [])
+      .filter((camp) => camp.status !== "completed" && camp.status !== "cancelled")
+      .map((camp) => {
+        const campPoint = campCoordinates(camp);
+        const distanceKm =
+          userPoint && campPoint
+            ? Math.round(haversineKm(userPoint, campPoint) * 10) / 10
+            : null;
+        return { ...camp, distanceKm };
+      });
+    return rows.sort((a, b) => {
+      if (a.distanceKm != null && b.distanceKm != null) {
+        if (a.distanceKm !== b.distanceKm) return a.distanceKm - b.distanceKm;
+      } else if (a.distanceKm != null) {
+        return -1;
+      } else if (b.distanceKm != null) {
+        return 1;
+      }
+      return a.date.localeCompare(b.date);
+    });
+  }, [camps, userPoint]);
+
+  const pendingHomeRequest = (homeRequests ?? []).find((row) => row.status === "requested");
+
+  const handlePinInput = (value: string) => {
+    const digits = value.replace(/\D/g, "").slice(0, 6);
+    setPinDraft(digits);
+    if (!digits || digits === profilePin) {
+      setPinOverride(null);
+      return;
+    }
+    if (/^[1-9]\d{5}$/.test(digits)) setPinOverride(digits);
+  };
+
+  const homeForm = homeDraft ?? {
+    fullName: donor?.fullName ?? me?.user.name ?? "",
+    phone: donor?.phone ?? me?.user.phone ?? "",
+    address: donor?.address ?? "",
+    city: donor?.city ?? "",
+    pincode: profilePin,
+    preferredDate: "",
+    timeSlot: HOME_VISIT_SLOTS[0] as string,
+    note: "",
+  };
+  const updateHomeForm = (patch: Partial<typeof homeForm>) =>
+    setHomeDraft((current) => ({ ...(current ?? homeForm), ...patch }));
+
+  const submitHomeRequest = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setHomeError(null);
+    if (homeForm.fullName.trim().length < 2) {
+      setHomeError("Enter your full name.");
+      return;
+    }
+    if (!/^\+?\d{10,15}$/.test(homeForm.phone.trim().replace(/[\s()-]/g, ""))) {
+      setHomeError("Enter a valid mobile number (10–15 digits).");
+      return;
+    }
+    if (homeForm.address.trim().length < 5) {
+      setHomeError("Enter your full address.");
+      return;
+    }
+    if (homeForm.city.trim().length < 2) {
+      setHomeError("Enter your city.");
+      return;
+    }
+    if (!/^[1-9]\d{5}$/.test(homeForm.pincode.trim())) {
+      setHomeError("Enter a valid 6-digit PIN code.");
+      return;
+    }
+    if (!homeForm.preferredDate) {
+      setHomeError("Choose a preferred date.");
+      return;
+    }
+    setHomeBusy(true);
+    try {
+      await requestHomeDonation({
+        fullName: homeForm.fullName,
+        phone: homeForm.phone,
+        address: homeForm.address,
+        city: homeForm.city,
+        pincode: homeForm.pincode,
+        preferredDate: homeForm.preferredDate,
+        timeSlot: homeForm.timeSlot,
+        note: homeForm.note.trim() || undefined,
+      });
+      toast.success("Home donation request sent", {
+        description: "A coordinator will contact you to confirm the home visit.",
+      });
+      setHomeOpen(false);
+      setHomeDraft(null);
+    } catch (error) {
+      setHomeError(friendlyError(error, "Could not send your home donation request."));
+    } finally {
+      setHomeBusy(false);
+    }
+  };
+
   const handleCamp = async (campId: Id<"bloodCamps">, registered: boolean) => {
     setCampBusy(campId);
     try {
@@ -332,6 +505,232 @@ export function DonateSection({
     }
   };
 
+  const homeDonationBanner = (
+    <section
+      aria-label="Donate at home"
+      className="relative overflow-hidden rounded-2xl border border-rose-200 bg-[linear-gradient(120deg,#fff1f2_0%,#ffffff_55%,#f0f9ff_100%)] p-4 shadow-sm sm:p-5"
+    >
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-start gap-3">
+          <span className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-rose-100 text-rose-700 ring-1 ring-rose-200">
+            <Home className="size-5" />
+          </span>
+          <div>
+            <p className="text-[9.5px] font-bold uppercase tracking-[0.16em] text-rose-700">
+              Donate at home
+            </p>
+            <h2 className="mt-0.5 font-display text-[16px] font-extrabold text-slate-900">
+              Can&apos;t come to a camp? We come to you.
+            </h2>
+            <p className="mt-0.5 text-[11px] leading-5 text-slate-600">
+              Request a home blood donation visit. A coordinator will call you to confirm the
+              visit slot. Final eligibility is checked at the visit.
+            </p>
+            {pendingHomeRequest && (
+              <p className="mt-2 inline-flex items-center gap-1 rounded-full border border-rose-200 bg-white px-2.5 py-1 text-[10px] font-semibold text-rose-700">
+                <CheckCircle2 className="size-3" />
+                Requested for {formatDate(pendingHomeRequest.preferredDate)} ·{" "}
+                {pendingHomeRequest.timeSlot} · awaiting confirmation
+              </p>
+            )}
+          </div>
+        </div>
+        <Button
+          type="button"
+          size="sm"
+          className="h-9 w-fit shrink-0 gap-1.5"
+          onClick={() => setHomeOpen(true)}
+        >
+          <Home className="size-3.5" /> Donate at home
+        </Button>
+      </div>
+    </section>
+  );
+
+  const locationCard = (
+    <div className="rounded-2xl border border-border bg-card p-4">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-start gap-2.5">
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-rose-100 text-rose-700">
+            <LocateFixed className="size-4" />
+          </span>
+          <div>
+            <p className="text-[12.5px] font-bold">Camps near you</p>
+            <p className="mt-0.5 text-[10.5px] leading-5 text-muted-foreground">
+              {usingLiveLocation
+                ? "Sorted by distance from your live location."
+                : pinLocation
+                  ? `Sorted by distance from PIN ${pinLocation.pincode} · ${pinLocation.districtName}, ${pinLocation.stateName}.`
+                  : userPoint
+                    ? "Sorted by distance from your city."
+                    : "Allow live location or enter your PIN code to find camps near you."}
+            </p>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Input
+            id="donation-pin-code"
+            inputMode="numeric"
+            autoComplete="postal-code"
+            value={pinInputValue}
+            onChange={(event) => handlePinInput(event.target.value)}
+            placeholder="PIN code"
+            aria-label="Your PIN code"
+            className="h-9 w-[128px] text-[11.5px]"
+          />
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="h-9 gap-1.5 text-[10.5px]"
+            onClick={() => setGeoAttempt((value) => value + 1)}
+            disabled={geoState === "asking"}
+          >
+            {geoState === "asking" ? (
+              <Loader2 className="size-3 animate-spin" />
+            ) : (
+              <LocateFixed className="size-3" />
+            )}
+            {usingLiveLocation ? "Refresh live location" : "Use live location"}
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+
+  const homeDialog = (
+    <Dialog
+      open={homeOpen}
+      onOpenChange={(open) => {
+        setHomeOpen(open);
+        if (!open) {
+          setHomeDraft(null);
+          setHomeError(null);
+        }
+      }}
+    >
+      <DialogContent className="max-h-[90vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>Donate at home</DialogTitle>
+          <DialogDescription>
+            Share your address and a preferred date. A blood bank or Red Cross coordinator will
+            contact you to confirm the home visit. Final eligibility is checked at the visit.
+          </DialogDescription>
+        </DialogHeader>
+        <form className="space-y-3" onSubmit={(event) => void submitHomeRequest(event)}>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="home-donation-name">Full name</Label>
+              <Input
+                id="home-donation-name"
+                value={homeForm.fullName}
+                onChange={(event) => updateHomeForm({ fullName: event.target.value })}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="home-donation-phone">Phone</Label>
+              <Input
+                id="home-donation-phone"
+                inputMode="tel"
+                value={homeForm.phone}
+                onChange={(event) => updateHomeForm({ phone: event.target.value })}
+              />
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="home-donation-address">Home address</Label>
+            <Textarea
+              id="home-donation-address"
+              rows={2}
+              value={homeForm.address}
+              onChange={(event) => updateHomeForm({ address: event.target.value })}
+              placeholder="House number, street and locality."
+            />
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="home-donation-city">City</Label>
+              <Input
+                id="home-donation-city"
+                value={homeForm.city}
+                onChange={(event) => updateHomeForm({ city: event.target.value })}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="home-donation-pincode">PIN code</Label>
+              <Input
+                id="home-donation-pincode"
+                inputMode="numeric"
+                value={homeForm.pincode}
+                onChange={(event) =>
+                  updateHomeForm({ pincode: event.target.value.replace(/\D/g, "").slice(0, 6) })
+                }
+              />
+            </div>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="home-donation-date">Preferred date</Label>
+              <Input
+                id="home-donation-date"
+                type="date"
+                min={new Date().toISOString().slice(0, 10)}
+                value={homeForm.preferredDate}
+                onChange={(event) => updateHomeForm({ preferredDate: event.target.value })}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Preferred time</Label>
+              <Select
+                value={homeForm.timeSlot}
+                onValueChange={(value) => updateHomeForm({ timeSlot: value })}
+              >
+                <SelectTrigger className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {HOME_VISIT_SLOTS.map((slot) => (
+                    <SelectItem key={slot} value={slot}>
+                      {slot}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="home-donation-note">Note (optional)</Label>
+            <Textarea
+              id="home-donation-note"
+              rows={2}
+              value={homeForm.note}
+              onChange={(event) => updateHomeForm({ note: event.target.value })}
+              placeholder="Any accessibility or parking note for the visiting team."
+            />
+          </div>
+          {homeError && (
+            <Alert variant="destructive">
+              <AlertDescription>{homeError}</AlertDescription>
+            </Alert>
+          )}
+          <DialogFooter className="gap-2">
+            <Button type="button" variant="ghost" onClick={() => setHomeOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={homeBusy} className="gap-2">
+              {homeBusy ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                <Home className="size-4" />
+              )}
+              Request home visit
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+
   if (!donor) {
     // Blood donation slots use the existing camp registration module. General
     // Member registration stays free of blood-donation eligibility rules; the
@@ -340,16 +739,19 @@ export function DonateSection({
       return (
         <div className="space-y-4">
           <SectionHeading
-            eyebrow="Blood donation slots"
-            title="Book a blood donation slot"
-            description="Choose a verified camp and reserve your slot. Final eligibility and screening happen at the centre. This does not restrict your general Member account."
+            eyebrow="Donate blood"
+            title="Blood donation"
+            description="Donation camps near you, based on your live location and the PIN code you entered. Choose a verified camp and reserve your slot. Final eligibility and screening happen at the centre. This does not restrict your general Member account."
           />
+          {homeDonationBanner}
+          {locationCard}
           <CampsGrid
-            camps={camps}
+            camps={nearbyCamps}
             campBusy={campBusy}
             registrationMap={registrationMap}
             onToggle={handleCamp}
           />
+          {homeDialog}
         </div>
       );
     }
@@ -527,6 +929,8 @@ export function DonateSection({
           </Button>
         }
       />
+
+      {homeDonationBanner}
 
       {demoPresent && <DemoDataBanner />}
 
@@ -1061,12 +1465,13 @@ export function DonateSection({
       {tab === "camps" && (
         <div className="space-y-4">
           <SectionHeading
-            eyebrow="Donation camps"
-            title="Upcoming verified camps"
-            description="Registrations are stored once. An actual donation is recorded by staff after screening."
+            eyebrow="Nearby camps"
+            title="Donation camps near you"
+            description="Shown first by distance from your live location or the PIN code you entered. Registrations are stored once; an actual donation is recorded by staff after screening."
           />
+          {locationCard}
           <CampsGrid
-            camps={camps}
+            camps={nearbyCamps}
             campBusy={campBusy}
             registrationMap={registrationMap}
             onToggle={handleCamp}
@@ -1287,6 +1692,8 @@ export function DonateSection({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {homeDialog}
     </div>
   );
 }

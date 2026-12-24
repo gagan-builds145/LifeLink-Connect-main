@@ -35,12 +35,33 @@ import {
   CheckCircle2,
   Droplets,
   Loader2,
+  MapPin,
   PackagePlus,
   Users,
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { plusDays, today } from "./shared";
+
+/** Shared client-side checks; the backend repeats the same validation. */
+function campPincodeOrUndefined(input: string): string | undefined {
+  const pincode = input.trim();
+  if (!pincode) return undefined;
+  if (!/^[1-9]\d{5}$/.test(pincode)) {
+    throw new Error("Enter a valid 6-digit camp PIN Code, or leave it empty.");
+  }
+  return pincode;
+}
+
+function campCoordinateOrUndefined(input: string, label: string, limit: number): number | undefined {
+  const trimmed = input.trim();
+  if (!trimmed) return undefined;
+  const value = Number(trimmed);
+  if (!Number.isFinite(value) || value < -limit || value > limit) {
+    throw new Error(`${label} must be a number between -${limit} and ${limit}.`);
+  }
+  return value;
+}
 
 export function AddStockDialog({
   open,
@@ -330,6 +351,9 @@ export function CampDialog({
     description: "",
     venue: "",
     city: "Pune",
+    pincode: "",
+    latitude: "",
+    longitude: "",
     date: plusDays(14),
     startTime: "09:00",
     endTime: "15:00",
@@ -443,6 +467,49 @@ export function CampDialog({
               onChange={(e) => setForm((p) => ({ ...p, organizer: e.target.value }))}
             />
           </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="camp-pincode">PIN Code (optional)</Label>
+            <Input
+              id="camp-pincode"
+              inputMode="numeric"
+              maxLength={6}
+              value={form.pincode}
+              onChange={(e) =>
+                setForm((p) => ({ ...p, pincode: e.target.value.replace(/\D/g, "").slice(0, 6) }))
+              }
+              placeholder="e.g. 411001"
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="camp-latitude">Map latitude (optional)</Label>
+            <Input
+              id="camp-latitude"
+              type="number"
+              step="any"
+              min={-90}
+              max={90}
+              value={form.latitude}
+              onChange={(e) => setForm((p) => ({ ...p, latitude: e.target.value }))}
+              placeholder="e.g. 18.5204"
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="camp-longitude">Map longitude (optional)</Label>
+            <Input
+              id="camp-longitude"
+              type="number"
+              step="any"
+              min={-180}
+              max={180}
+              value={form.longitude}
+              onChange={(e) => setForm((p) => ({ ...p, longitude: e.target.value }))}
+              placeholder="e.g. 73.8567"
+            />
+          </div>
+          <p className="text-[10.5px] leading-4 text-muted-foreground sm:col-span-2">
+            PIN Code and map coordinates are optional. They make camp distances more accurate.
+            Without them, the camp city centre is used. Enter both coordinates, or leave both empty.
+          </p>
         </div>
         <DialogFooter>
           <Button variant="ghost" onClick={() => onOpenChange(false)}>
@@ -455,11 +522,15 @@ export function CampDialog({
               setError(null);
               setBusy(true);
               try {
+                const pincode = campPincodeOrUndefined(form.pincode);
                 await createCamp({
                   title: form.title,
                   description: form.description,
                   venue: form.venue,
                   city: form.city,
+                  pincode,
+                  latitude: campCoordinateOrUndefined(form.latitude, "Map latitude", 90),
+                  longitude: campCoordinateOrUndefined(form.longitude, "Map longitude", 180),
                   date: form.date,
                   startTime: form.startTime,
                   endTime: form.endTime,
@@ -481,6 +552,128 @@ export function CampDialog({
               <CalendarHeart className="size-4" />
             )}
             Publish camp
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function EditCampLocationDialog({
+  camp,
+  onClose,
+}: {
+  camp: {
+    _id: Id<"bloodCamps">;
+    title: string;
+    city: string;
+    pincode?: string | null;
+    latitude?: number | null;
+    longitude?: number | null;
+  };
+  onClose: () => void;
+}) {
+  const updateCampLocation = useMutation(api.camps.updateCampLocation);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [form, setForm] = useState({
+    pincode: camp.pincode ?? "",
+    latitude: camp.latitude != null ? String(camp.latitude) : "",
+    longitude: camp.longitude != null ? String(camp.longitude) : "",
+  });
+
+  return (
+    <Dialog open onOpenChange={(next) => !next && !busy && onClose()}>
+      <DialogContent className="max-h-[88vh] overflow-y-auto sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Edit camp location</DialogTitle>
+          <DialogDescription>
+            Add or update the PIN Code and map coordinates for {camp.title}, {camp.city}. Members
+            see a more accurate distance when these are set.
+          </DialogDescription>
+        </DialogHeader>
+        {error && (
+          <Alert variant="destructive">
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
+        )}
+        <div className="grid gap-4">
+          <div className="space-y-1.5">
+            <Label htmlFor="edit-camp-pincode">PIN Code (optional)</Label>
+            <Input
+              id="edit-camp-pincode"
+              inputMode="numeric"
+              maxLength={6}
+              value={form.pincode}
+              onChange={(e) =>
+                setForm((p) => ({ ...p, pincode: e.target.value.replace(/\D/g, "").slice(0, 6) }))
+              }
+              placeholder="e.g. 411001"
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="edit-camp-latitude">Map latitude (optional)</Label>
+            <Input
+              id="edit-camp-latitude"
+              type="number"
+              step="any"
+              min={-90}
+              max={90}
+              value={form.latitude}
+              onChange={(e) => setForm((p) => ({ ...p, latitude: e.target.value }))}
+              placeholder="e.g. 18.5204"
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="edit-camp-longitude">Map longitude (optional)</Label>
+            <Input
+              id="edit-camp-longitude"
+              type="number"
+              step="any"
+              min={-180}
+              max={180}
+              value={form.longitude}
+              onChange={(e) => setForm((p) => ({ ...p, longitude: e.target.value }))}
+              placeholder="e.g. 73.8567"
+            />
+          </div>
+          <p className="text-[10.5px] leading-4 text-muted-foreground">
+            Enter both coordinates, or leave both empty. If only a PIN Code is entered, known PIN
+            coordinates are used. Clear all fields to go back to the city centre.
+          </p>
+        </div>
+        <DialogFooter>
+          <Button variant="ghost" disabled={busy} onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            disabled={busy}
+            className="gap-2"
+            onClick={async () => {
+              setError(null);
+              setBusy(true);
+              try {
+                const pincode = campPincodeOrUndefined(form.pincode) ?? null;
+                const latitude = campCoordinateOrUndefined(form.latitude, "Map latitude", 90) ?? null;
+                const longitude =
+                  campCoordinateOrUndefined(form.longitude, "Map longitude", 180) ?? null;
+                await updateCampLocation({
+                  campId: camp._id,
+                  pincode,
+                  latitude,
+                  longitude,
+                });
+                toast.success("Camp location updated");
+                onClose();
+              } catch (err) {
+                setError(friendlyError(err, "Could not update camp location."));
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            {busy ? <Loader2 className="size-4 animate-spin" /> : <MapPin className="size-4" />}
+            Save location
           </Button>
         </DialogFooter>
       </DialogContent>

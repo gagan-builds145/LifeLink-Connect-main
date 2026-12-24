@@ -11,7 +11,8 @@ import { useMutation, useQuery } from "convex/react";
 import { Activity, FileUp, Loader2, Package, Save } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
-import { AdminCard, istToday, selectClass } from "./shared";
+import { AdminCard } from "./shared";
+import { istToday, selectClass } from "./sharedUtils";
 
 type BillingSettings = NonNullable<
   FunctionReturnType<typeof api.hospitalAdmin.getBillingSettings>

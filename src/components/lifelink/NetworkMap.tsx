@@ -1,8 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import L from "leaflet";
 import {
-  ChevronDown,
-  ChevronUp,
   Layers,
   LocateFixed,
   Loader2,
@@ -252,6 +250,7 @@ export function NetworkMap({
     layerRef.current = L.layerGroup().addTo(map);
     gpsLayerRef.current = L.layerGroup().addTo(map);
     mapRef.current = map;
+    const markers = markersRef.current;
     return () => {
       map.remove();
       mapRef.current = null;
@@ -259,7 +258,7 @@ export function NetworkMap({
       gpsLayerRef.current = null;
       baseLayerRef.current = null;
       labelLayerRef.current = null;
-      markersRef.current.clear();
+      markers.clear();
     };
   }, []);
 

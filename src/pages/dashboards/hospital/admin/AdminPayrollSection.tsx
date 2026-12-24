@@ -22,12 +22,12 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { AdminCard, istMonth, selectClass, StatTile } from "./shared";
+import { AdminCard, StatTile } from "./shared";
+import { istMonth, selectClass } from "./sharedUtils";
 
 type EmployeeTypeRow = NonNullable<
   FunctionReturnType<typeof api.hospitalAdmin.listEmployeeTypes>
 >[number];
-type StaffRow = NonNullable<FunctionReturnType<typeof api.doctors.hospitalDoctors>>[number];
 type Schedule = NonNullable<FunctionReturnType<typeof api.hospitalAdmin.getPayrollSchedule>>;
 
 const ROLE_LABELS: Record<string, string> = {

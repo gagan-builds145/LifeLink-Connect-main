@@ -5,6 +5,7 @@
  * browser validate the exact same fields with the same plain-language errors.
  */
 import { BED_FIELDS, type BedKey } from "./hospitalBeds";
+import { validateStaffRegistrationNumber } from "./verification";
 
 export const HOSPITAL_TYPE_VALUES = ["private", "government", "multispeciality"] as const;
 export type HospitalType = (typeof HOSPITAL_TYPE_VALUES)[number];
@@ -535,6 +536,8 @@ export type StaffInput = {
   rowNumber?: number;
 };
 
+export { validateStaffRegistrationNumber } from "./verification";
+
 export const OPTIONAL_STAFF_TEXT_FIELDS = [
   "qualification",
   "specialty",
@@ -581,6 +584,7 @@ export function validateStaffInputs(rows: StaffInput[]): {
   const out: StaffInput[] = [];
   const counters: Record<string, number> = {};
   const seenDonorIds = new Set<string>();
+  const seenRegistrations = new Set<string>();
   const duplicateReported = new Set<string>();
   const today = new Date().toISOString().slice(0, 10);
 
@@ -616,7 +620,9 @@ export function validateStaffInputs(rows: StaffInput[]): {
 
     const cleaned: StaffInput = { staffRole: row.staffRole, donorId, fullName };
 
+    const needsRegistration = row.staffRole === "doctor" || row.staffRole === "nurse";
     for (const field of OPTIONAL_STAFF_TEXT_FIELDS) {
+      if (needsRegistration && field === "registrationNumber") continue;
       const raw = row[field];
       if (typeof raw !== "string") continue;
       const value = raw.trim();
@@ -629,6 +635,24 @@ export function validateStaffInputs(rows: StaffInput[]): {
         continue;
       }
       cleaned[field] = value;
+    }
+
+    if (row.staffRole === "doctor" || row.staffRole === "nurse") {
+      const credential = validateStaffRegistrationNumber(row.staffRole, row.registrationNumber);
+      if (!credential.ok) {
+        errors.push(`${label}: ${credential.error}`);
+      } else {
+        cleaned.registrationNumber = credential.value;
+        const key = `${row.staffRole}:${credential.normalized}`;
+        if (seenRegistrations.has(key)) {
+          const code = row.staffRole === "doctor" ? "MCR" : "KSNC";
+          errors.push(
+            `${label}: This ${code} registration number is already used by another staff row.`,
+          );
+        } else {
+          seenRegistrations.add(key);
+        }
+      }
     }
 
     if (row.experienceYears !== undefined) {
